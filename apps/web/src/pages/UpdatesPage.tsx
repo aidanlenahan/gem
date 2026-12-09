@@ -419,7 +419,7 @@ export default function UpdatesPage() {
         </p>
         <div className="mt-4 flex justify-center gap-2">
           <a
-            href="https://status.aidanlenahan.com/status/gem"
+            href="https://status.alenahan.net/status/gem"
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-gray-800 hover:bg-gray-700 border border-gray-700/60 text-gray-300 hover:text-gray-100 transition-colors"

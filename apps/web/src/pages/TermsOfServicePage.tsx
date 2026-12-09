@@ -82,7 +82,7 @@ export default function TermsOfServicePage() {
 
         <section>
           <h2 className="text-lg font-semibold text-gray-100 mb-3">12. Contact</h2>
-          <p>Questions about these terms? Email us at <a href="mailto:help@gem.aidanlenahan.com" className="text-indigo-400 hover:text-indigo-300 transition-colors">help@gem.aidanlenahan.com</a>.</p>
+          <p>Questions about these terms? Email us at <a href="mailto:help@gem.alenahan.net" className="text-indigo-400 hover:text-indigo-300 transition-colors">help@gem.alenahan.net</a>.</p>
         </section>
       </div>
     </div>

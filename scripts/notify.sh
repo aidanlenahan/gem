@@ -44,6 +44,18 @@ _notify_load_smtp() {
   )
   for ef in "${candidates[@]}"; do
     [[ -n "$ef" && -f "$ef" ]] || continue
+    # Cloudflare Email Sending (REST API) takes priority over SMTP when configured.
+    _N_CF_ACCOUNT="$(grep -E '^CLOUDFLARE_ACCOUNT_ID=' "$ef" | head -1 | cut -d= -f2- | tr -d '"' | tr -d "'")"
+    _N_CF_TOKEN="$(grep -E '^CLOUDFLARE_EMAIL_API_TOKEN=' "$ef" | head -1 | cut -d= -f2- | tr -d '"' | tr -d "'")"
+    if [[ -n "$_N_CF_ACCOUNT" && -n "$_N_CF_TOKEN" ]]; then
+      _N_CONF="$ef"
+      _N_HOST="api.cloudflare.com"; _N_PORT="443"
+      _N_FROM_HEADER="$(grep -E '^ALERT_EMAIL_FROM=' "$ef" | head -1 | cut -d= -f2- | tr -d '"' | tr -d "'")"
+      [[ -n "$_N_FROM_HEADER" ]] || _N_FROM_HEADER="$(grep -E '^EMAIL_FROM=' "$ef" | head -1 | cut -d= -f2- | tr -d '"' | tr -d "'")"
+      _N_MAIL_USER="$(sed -E 's/.*<([^>]+)>.*/\1/' <<< "$_N_FROM_HEADER")"
+      return 0
+    fi
+    _N_CF_ACCOUNT=""; _N_CF_TOKEN=""
     _N_HOST="$(grep -E '^SMTP_HOST='  "$ef" | head -1 | cut -d= -f2- | tr -d '"' | tr -d "'")"
     _N_PORT="$(grep -E '^SMTP_PORT='  "$ef" | head -1 | cut -d= -f2- | tr -d '"' | tr -d "'")"
     _N_USER="$(grep -E '^SMTP_USER='  "$ef" | head -1 | cut -d= -f2- | tr -d '"' | tr -d "'")"
@@ -190,9 +202,9 @@ _gem_notify_send() {
     printf "  Script         : %s\r\n"  "${BASH_SOURCE[-1]:-unknown}"
     printf "  Shell PID      : %d\r\n"  "$$"
     printf "\r\n"
-    printf "  SMTP host      : smtps://%s:%s\r\n"  "$_N_HOST" "$_N_PORT"
-    printf "  SMTP user      : %s\r\n"  "$_N_MAIL_USER"
-    printf "  SMTP config    : %s\r\n"  "$_N_CONF"
+    printf "  Mail transport : %s\r\n"  "$([[ -n "$_N_CF_TOKEN" ]] && echo "Cloudflare Email Sending API" || echo "smtps://${_N_HOST}:${_N_PORT}")"
+    printf "  Sender         : %s\r\n"  "$_N_MAIL_USER"
+    printf "  Mail config    : %s\r\n"  "$_N_CONF"
     printf "  Email sent to  : %s\r\n"  "$to_hdr"
     printf "\r\n"
     printf "  Log size       : %s bytes (%s lines)\r\n"  "$log_bytes" "$log_lines"
@@ -216,13 +228,30 @@ _gem_notify_send() {
   for r in "${NOTIFY_RECIPIENTS[@]}"; do rcpt_args+=(--mail-rcpt "$r"); done
 
   printf "\n[notify] Sending deploy notification...\n"
-  printf "[notify]   SMTP      : smtps://%s:%s\n"  "$_N_HOST" "$_N_PORT"
+  printf "[notify]   Transport : %s\n"  "$([[ -n "$_N_CF_TOKEN" ]] && echo "Cloudflare Email Sending" || echo "smtps://${_N_HOST}:${_N_PORT}")"
   printf "[notify]   From      : %s\n"              "${_N_FROM_HEADER:-$_N_MAIL_USER}"
   printf "[notify]   To        : %s\n"              "$to_hdr"
   printf "[notify]   Subject   : %s\n"              "$subject"
   printf "[notify]   Log size  : %s bytes\n"        "$log_bytes"
 
-  if curl \
+  if [[ -n "$_N_CF_TOKEN" ]]; then
+    # Cloudflare Email Sending — send the message body (after the header block) as text.
+    local cf_payload cf_resp
+    cf_payload="$(awk 'f{print} /^\r?$/{f=1}' "$msg_file" | tr -d '\r' | jq -Rs \
+      --arg from "$_N_FROM_HEADER" --arg subject "$subject" \
+      --argjson to "$(printf '%s\n' "${NOTIFY_RECIPIENTS[@]}" | jq -R . | jq -s .)" \
+      '($from | capture("^\\s*(?<name>[^<]*?)\\s*<(?<address>[^>]+)>") // {address: $from}) as $f
+       | {to: $to, from: ($f | with_entries(.value |= gsub("^\\s+|\\s+$"; "")) | with_entries(select(.value != ""))), subject: $subject, text: .}')"
+    if cf_resp="$(curl --silent --show-error --max-time 30 \
+        "https://api.cloudflare.com/client/v4/accounts/${_N_CF_ACCOUNT}/email/sending/send" \
+        --header "Authorization: Bearer ${_N_CF_TOKEN}" \
+        --header "Content-Type: application/json" \
+        --data-binary "$cf_payload" 2>&1)" && [[ "$(jq -r '.success' <<< "$cf_resp" 2>/dev/null)" == "true" ]]; then
+      printf "[notify]   Result    : sent successfully (Cloudflare)\n"
+    else
+      printf "[notify]   Result    : SEND FAILED via Cloudflare (non-fatal): %s\n" "$cf_resp" >&2
+    fi
+  elif curl \
       --silent --show-error \
       --url     "smtps://${_N_HOST}:${_N_PORT}" \
       --user    "${_N_MAIL_USER}:${_N_MAIL_PASS}" \

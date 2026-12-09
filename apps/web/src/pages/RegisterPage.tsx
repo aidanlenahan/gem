@@ -22,8 +22,8 @@ function BetaCodeInfoModal({ onClose }: { onClose: () => void }) {
         </p>
         <p className="text-sm text-gray-300 leading-relaxed">
           Don't have a code? Email us at{' '}
-          <a href="mailto:help@gem.aidanlenahan.com" className="text-indigo-400 hover:text-indigo-300 underline">
-            help@gem.aidanlenahan.com
+          <a href="mailto:help@gem.alenahan.net" className="text-indigo-400 hover:text-indigo-300 underline">
+            help@gem.alenahan.net
           </a>{' '}
           to request one.
         </p>

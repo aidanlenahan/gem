@@ -51,7 +51,7 @@ restart_prod() {
   systemctl is-active --quiet gem-api && ok "gem-api : active" || echo "  gem-api : INACTIVE"
   systemctl is-active --quiet gem-web && ok "gem-web : active" || echo "  gem-web : INACTIVE"
   journalctl -u gem-api --since "10 seconds ago" --no-pager 2>/dev/null || true
-  ok "gem.aidanlenahan.com  is live"
+  ok "gem.alenahan.net  is live"
 }
 
 restart_dev() {
@@ -61,7 +61,7 @@ restart_dev() {
   systemctl is-active --quiet gem-api-dev && ok "gem-api-dev : active" || echo "  gem-api-dev : INACTIVE"
   systemctl is-active --quiet gem-web-dev && ok "gem-web-dev : active" || echo "  gem-web-dev : INACTIVE"
   journalctl -u gem-api-dev --since "10 seconds ago" --no-pager 2>/dev/null || true
-  ok "gem-dev.aidanlenahan.com  is live"
+  ok "gem-dev.alenahan.net  is live"
 }
 
 stop_dev() {

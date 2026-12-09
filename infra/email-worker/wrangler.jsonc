@@ -1,0 +1,11 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "gem-help-forwarder",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "observability": { "enabled": true },
+  "vars": {
+    "FORWARD_TO": "awood4555@gmail.com,aidan@aidanlenahan.com"
+  }
+}

@@ -3,8 +3,8 @@ tunnel: <TUNNEL_UUID>
 credentials-file: /etc/cloudflared/<TUNNEL_UUID>.json
 
 ingress:
-  - hostname: gem.aidanlenahan.com
+  - hostname: gem.alenahan.net
     service: http://127.0.0.1:4173
-  - hostname: api-gem.aidanlenahan.com
+  - hostname: api-gem.alenahan.net
     service: http://127.0.0.1:4000
   - service: http_status:404

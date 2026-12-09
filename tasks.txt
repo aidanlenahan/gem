@@ -1,6 +1,6 @@
 ========================================================
 TASKS.TXT — GEM Feature Backlog
-Last updated: 2026-05-27
+Last updated: 2026-12-09
 Format: [x] = done, [ ] = pending, [-] = in progress / partial
 
 Tasks are grouped by the release they target.
@@ -299,6 +299,13 @@ Ideas not yet scheduled for a release. No priority order.
 ========================================================
 === COMPLETED ===
 ========================================================
+
+[x] Move GEM from gem.aidanlenahan.com to gem.alenahan.net + Cloudflare email — DNS CNAMEs, tunnel ingress,
+    gem-dev Access app, and 301/308 redirects from the old hosts. Email moved from Titan SMTP to Cloudflare
+    Email Sending (noreply@ / devalert@gem.alenahan.net); help@gem.alenahan.net forwards through Email Routing
+    and the gem-help-forwarder Email Worker. SMTP kept as a fallback in mailer.ts.
+    DONE 2026-12-09. Files: apps/api/src/lib/mailer.ts, apps/api/src/server.ts, apps/web/src/** (domain refs),
+    apps/web/vite.config.ts, scripts/*.sh, infra/** (env + cloudflared examples, email-worker/), docs.
 
 [x] URL tab persistence on GroupPage — setActiveTab now calls navigate({ search: `?tab=${tab}` }, { replace: true })
     instead of setSearchParams, fixing the URL-not-updating issue in React Router v7. Also removed a

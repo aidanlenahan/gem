@@ -108,7 +108,7 @@ import {
   isWebPushConfigured,
   sendPushNotification,
 } from "./lib/notifications.js";
-import { escapeHtml, getMailTransporter, isMailConfigured, sendTransactionalEmail, verifyMailTransporter } from "./lib/mailer.js";
+import { deliverEmail, escapeHtml, getMailProvider, isMailConfigured, sendTransactionalEmail, verifyMailTransporter } from "./lib/mailer.js";
 import { buildGoogleCalendarLink, buildIcsCalendar } from "./lib/calendar.js";
 import { reportError } from "./lib/errorReporter.js";
 
@@ -2060,7 +2060,7 @@ function buildWelcomeEmail(name: string, webBase: string): { html: string; text:
       </table>
 
       <p style="margin:24px 0 0 0;font-size:12px;color:#9ca3af;">
-        You can also email us directly at <a href="mailto:help@gem.aidanlenahan.com" style="color:#4f46e5;text-decoration:none;">help@gem.aidanlenahan.com</a> any time.
+        You can also email us directly at <a href="mailto:help@gem.alenahan.net" style="color:#4f46e5;text-decoration:none;">help@gem.alenahan.net</a> any time.
       </p>
     </div>
   `;
@@ -2085,7 +2085,7 @@ function buildWelcomeEmail(name: string, webBase: string): { html: string; text:
     `  Help center: ${webBase}/help`,
     `  What's new:  ${webBase}/updates`,
     `  Contact us:  ${webBase}/contact`,
-    `  Email:       help@gem.aidanlenahan.com`,
+    `  Email:       help@gem.alenahan.net`,
     ``,
     `See you in the app → ${webBase}`,
   ].join("\n");
@@ -6379,11 +6379,14 @@ app.delete("/admin/dev/invite-links/:id", async (request, reply) => {
 app.get("/admin/dev/email-debug/config", async (request, reply) => {
   await requireAdminEmail(request, reply, prisma);
 
+  const provider = getMailProvider();
+  const viaCloudflare = provider === "cloudflare";
   return reply.send({
+    provider,
     smtpConfigured: isMailConfigured(),
-    smtpHost: process.env.SMTP_HOST ?? null,
-    smtpPort: process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : null,
-    smtpUser: process.env.SMTP_USER ?? null,
+    smtpHost: viaCloudflare ? "api.cloudflare.com (Email Sending)" : process.env.SMTP_HOST ?? null,
+    smtpPort: viaCloudflare ? 443 : process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : null,
+    smtpUser: viaCloudflare ? `account ${process.env.CLOUDFLARE_ACCOUNT_ID}` : process.env.SMTP_USER ?? null,
     emailFrom: process.env.EMAIL_FROM ?? null,
     nodeEnv: process.env.NODE_ENV ?? "development",
   });
@@ -6407,23 +6410,12 @@ app.post("/admin/dev/email-debug/send", async (request, reply) => {
   let smtpError: string | null = null;
   const smtpConfigured = isMailConfigured();
 
-  // Use direct transporter send here so SMTP failures are visible in the debug UI.
+  // Use deliverEmail (which throws) so provider failures are visible in the debug UI.
   if (smtpConfigured) {
-    const transporter = getMailTransporter();
-    if (!transporter) {
-      smtpError = "SMTP transporter unavailable";
-    } else {
-      try {
-        await transporter.sendMail({
-          from: process.env.EMAIL_FROM || "GEM (Group Event Manager) <noreply@example.com>",
-          to: body.to,
-          subject,
-          html: htmlBody,
-          text: textBody,
-        });
-      } catch (err) {
-        smtpError = (err as Error).message;
-      }
+    try {
+      await deliverEmail({ to: body.to, subject, html: htmlBody, text: textBody });
+    } catch (err) {
+      smtpError = (err as Error).message;
     }
   } else {
     await sendTransactionalEmail({

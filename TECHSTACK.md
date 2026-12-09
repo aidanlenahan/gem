@@ -46,13 +46,16 @@
 - ICS feed served directly from the API (no external library)
 
 ## Email
-- Transactional transport: Nodemailer via direct SMTP
-- Default provider: Gmail SMTP with an App Password (port 465 / SMTPS)
-- Any SMTP server supported via `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` env vars
+- Outbound: Cloudflare Email Sending (REST API, `fetch` from `mailer.ts`) when `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_EMAIL_API_TOKEN` are set
+  - Sender subdomain `gem.alenahan.net` onboarded in Cloudflare (SPF/DKIM/DMARC managed by Cloudflare)
+  - `noreply@gem.alenahan.net` (app mail), `devalert@gem.alenahan.net` (alerts); replies go to `help@`
+- Fallback: Nodemailer via direct SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`) when the Cloudflare vars are unset
+- Inbound: Cloudflare Email Routing — `help@gem.alenahan.net` → `gem-help-forwarder` Email Worker (`infra/email-worker/`) → forwards to the addresses in its `FORWARD_TO` var
 - Inline HTML templates — no external template dependency
 
 ## DevOps and Hosting
 - Self-hosted on a VPS via systemd services (`gem-api`, `gem-web`, `gem-api-dev`, `gem-web-dev`)
+- Public domain: `gem.alenahan.net` / `api-gem.alenahan.net` (dev: `gem-dev.` / `api-gem-dev.alenahan.net`) via the `gem-prod` Cloudflare Tunnel (locally managed, `/etc/cloudflared/config.yml`). Moved from `aidanlenahan.com` 2026-12-09; old hosts 301/308-redirect at Cloudflare.
 - Build + restart via `npm run deploy:prod` / `npm run deploy:dev`
 - Managed Postgres: Neon/Supabase/RDS (or local Docker for dev)
 - Managed Redis: Upstash/Redis Cloud (or local Docker for dev)

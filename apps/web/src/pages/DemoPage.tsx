@@ -175,10 +175,10 @@ export default function DemoPage() {
                 Feedback or want an account creation code?
               </p>
               <a
-                href="mailto:help@gem.aidanlenahan.com"
+                href="mailto:help@gem.alenahan.net"
                 className="text-sm text-indigo-400 hover:text-indigo-300 transition-colors"
               >
-                help@gem.aidanlenahan.com
+                help@gem.alenahan.net
               </a>
             </div>
           </div>

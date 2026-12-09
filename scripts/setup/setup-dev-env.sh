@@ -33,7 +33,7 @@ cd /var/www/gem
 
 log ""
 log "Setup complete! Next steps:"
-log "  1. Add gem-dev.aidanlenahan.com and api-gem-dev.aidanlenahan.com to your"
+log "  1. Add gem-dev.alenahan.net and api-gem-dev.alenahan.net to your"
 log "     Cloudflare tunnel config (see infra/cloudflared/gem-dev.config.example.yml)"
 log "  2. Run: ./scripts/deploy-dev.sh"
 log "  3. To stop dev when done: sudo systemctl stop gem-api-dev gem-web-dev"

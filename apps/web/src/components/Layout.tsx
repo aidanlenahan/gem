@@ -484,7 +484,7 @@ export default function Layout() {
                   <img src="/favicon.png" alt="" className="w-8 h-8 rounded-xl" />
                   <div>
                     <p className="text-white font-semibold text-sm">Add GEM to Home Screen</p>
-                    <p className="text-gray-500 text-xs">gem.aidanlenahan.com</p>
+                    <p className="text-gray-500 text-xs">gem.alenahan.net</p>
                   </div>
                 </div>
                 <button

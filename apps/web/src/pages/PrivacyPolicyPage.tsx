@@ -58,7 +58,7 @@ export default function PrivacyPolicyPage() {
           <ul className="list-disc pl-5 space-y-1 mt-2 text-gray-400">
             <li>Update your name, email, or avatar in <Link to="/settings" className="text-indigo-400 hover:text-indigo-300 transition-colors">Settings</Link></li>
             <li>Delete your account permanently in Settings → Account</li>
-            <li>Request a data export by emailing <a href="mailto:help@gem.aidanlenahan.com" className="text-indigo-400 hover:text-indigo-300 transition-colors">help@gem.aidanlenahan.com</a></li>
+            <li>Request a data export by emailing <a href="mailto:help@gem.alenahan.net" className="text-indigo-400 hover:text-indigo-300 transition-colors">help@gem.alenahan.net</a></li>
           </ul>
         </section>
 
@@ -79,7 +79,7 @@ export default function PrivacyPolicyPage() {
 
         <section>
           <h2 className="text-lg font-semibold text-gray-100 mb-3">11. Contact</h2>
-          <p>Questions about this policy? Email us at <a href="mailto:help@gem.aidanlenahan.com" className="text-indigo-400 hover:text-indigo-300 transition-colors">help@gem.aidanlenahan.com</a>.</p>
+          <p>Questions about this policy? Email us at <a href="mailto:help@gem.alenahan.net" className="text-indigo-400 hover:text-indigo-300 transition-colors">help@gem.alenahan.net</a>.</p>
         </section>
       </div>
     </div>

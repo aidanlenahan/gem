@@ -902,6 +902,7 @@ function MediaTab() {
 }
 
 type SmtpConfig = {
+  provider?: 'cloudflare' | 'smtp' | 'none'
   smtpConfigured: boolean
   smtpHost: string | null
   smtpPort: number | null
@@ -971,7 +972,7 @@ function EmailDebugTab() {
       {/* SMTP Config Card */}
       <section className="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-base font-semibold text-white">SMTP Configuration</h3>
+          <h3 className="text-base font-semibold text-white">Email Configuration</h3>
           <button
             onClick={loadConfig}
             disabled={configLoading}
@@ -988,11 +989,14 @@ function EmailDebugTab() {
             <div className="flex items-center gap-2">
               <span className={`inline-block w-2 h-2 rounded-full ${smtpConfig.smtpConfigured ? 'bg-emerald-400' : 'bg-amber-400'}`} />
               <span className="text-sm text-gray-300">
-                {smtpConfig.smtpConfigured ? 'SMTP configured — emails will be delivered' : 'SMTP not configured — emails will be simulated (logged only)'}
+                {smtpConfig.smtpConfigured
+                  ? `${smtpConfig.provider === 'cloudflare' ? 'Cloudflare Email Sending' : 'SMTP'} configured — emails will be delivered`
+                  : 'Email not configured — emails will be simulated (logged only)'}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs mt-2">
               {[
+                ['Provider', smtpConfig.provider],
                 ['Host', smtpConfig.smtpHost],
                 ['Port', smtpConfig.smtpPort?.toString()],
                 ['User', smtpConfig.smtpUser],

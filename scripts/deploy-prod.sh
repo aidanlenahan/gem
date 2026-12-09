@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Deploy current branch to production.
-# Prod runs at gem.aidanlenahan.com / api-gem.aidanlenahan.com
+# Prod runs at gem.alenahan.net / api-gem.alenahan.net
 # Reads config from /etc/gem/gem-api.env
 set -euo pipefail
 
 PROD_ENV_FILE="/etc/gem/gem-api.env"
-PROD_API_URL="https://api-gem.aidanlenahan.com"
+PROD_API_URL="https://api-gem.alenahan.net"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 log() { echo "==> $*"; }
@@ -20,7 +20,7 @@ fi
 echo ""
 echo "  ┌─────────────────────────────────────────┐"
 echo "  │  Deploying to PRODUCTION                │"
-echo "  │  gem.aidanlenahan.com                   │"
+echo "  │  gem.alenahan.net                       │"
 echo "  └─────────────────────────────────────────┘"
 echo ""
 read -r -p "Continue? [y/N] " confirm
@@ -106,4 +106,4 @@ systemctl is-active --quiet gem-web && echo "  gem-web  : active" || echo "  gem
 journalctl -u gem-api --since "30 seconds ago" --no-pager || true
 set -x
 
-log "Done — production live at https://gem.aidanlenahan.com"
+log "Done — production live at https://gem.alenahan.net"

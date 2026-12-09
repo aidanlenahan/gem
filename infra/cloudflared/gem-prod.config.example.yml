@@ -1,10 +1,30 @@
-# Copy to /etc/cloudflared/config.yml for gem-prod cutover.
+# Copy to /etc/cloudflared/config.yml for gem-prod.
 tunnel: <GEM_TUNNEL_UUID>
 credentials-file: /etc/cloudflared/<GEM_TUNNEL_UUID>.json
 
 ingress:
+  # ── GEM on alenahan.net (primary, 2026-12-09) ──
+  - hostname: gem.alenahan.net
+    service: http://127.0.0.1:4173
+  - hostname: api-gem.alenahan.net
+    service: http://127.0.0.1:4000
+    originRequest:
+      noTLSVerify: false
+  - hostname: gem-dev.alenahan.net
+    service: http://127.0.0.1:4174
+  - hostname: api-gem-dev.alenahan.net
+    service: http://127.0.0.1:4001
+  # ── Legacy aidanlenahan.com hosts ──
+  # Cloudflare redirects these at the edge to alenahan.net once the redirect
+  # rules are in place; the routes stay until then so nothing goes dark.
   - hostname: gem.aidanlenahan.com
     service: http://127.0.0.1:4173
   - hostname: api-gem.aidanlenahan.com
     service: http://127.0.0.1:4000
+    originRequest:
+      noTLSVerify: false
+  - hostname: gem-dev.aidanlenahan.com
+    service: http://127.0.0.1:4174
+  - hostname: api-gem-dev.aidanlenahan.com
+    service: http://127.0.0.1:4001
   - service: http_status:404

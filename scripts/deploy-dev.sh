@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Deploy current branch to the dev environment.
-# Dev runs at gem-dev.aidanlenahan.com / api-gem-dev.aidanlenahan.com
+# Dev runs at gem-dev.alenahan.net / api-gem-dev.alenahan.net
 # Reads config from /etc/gem/gem-api-dev.env
 set -euo pipefail
 
 DEV_ENV_FILE="/etc/gem/gem-api-dev.env"
-DEV_API_URL="https://api-gem-dev.aidanlenahan.com"
+DEV_API_URL="https://api-gem-dev.alenahan.net"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 log() { echo "==> $*"; }
@@ -101,4 +101,4 @@ systemctl is-active --quiet gem-web-dev && echo "  gem-web-dev  : active" || ech
 journalctl -u gem-api-dev --since "30 seconds ago" --no-pager || true
 set -x
 
-log "Done — dev environment live at https://gem-dev.aidanlenahan.com"
+log "Done — dev environment live at https://gem-dev.alenahan.net"

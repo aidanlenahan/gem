@@ -43,7 +43,7 @@ Pending work only. Completed items live in tasks.txt.
 
 - [ ] reply function on swipe-right gesture for mobile channel messages
 - [ ] confirm message pin functionality end-to-end (edge cases: unpin, scroll-to-pinned, multi-pin ordering)
-- [ ] post demo page — accessible without an account; link from login page; note directing feedback to help@gem.aidanlenahan.com
+- [ ] post demo page — accessible without an account; link from login page; note directing feedback to help@gem.alenahan.net
 - [ ] PWA install guide for iOS and Android — autodetect platform, prompt if not installed (partial)
 - [ ] text sizing / accessibility settings per user
 - [ ] recurring events (RRULE support; needs recurrenceRule on Event + RRULE UI)

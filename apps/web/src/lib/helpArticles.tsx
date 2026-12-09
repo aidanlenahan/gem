@@ -23,7 +23,7 @@ export const helpArticles: HelpArticle[] = [
         </ol>
         <p className="font-medium text-gray-200 mt-3">Step 3 — Explore your group</p>
         <p className="mt-1">Once you're in a group you'll see three tabs: <strong>Events</strong>, <strong>Channels</strong>, and <strong>Members</strong>. Create an event, join a channel, or invite more people from the Members tab.</p>
-        <p className="mt-3 text-gray-500 text-xs">Need help? Email us at help@gem.aidanlenahan.com or visit the Contact page.</p>
+        <p className="mt-3 text-gray-500 text-xs">Need help? Email us at help@gem.alenahan.net or visit the Contact page.</p>
       </>
     ),
   },
@@ -83,7 +83,7 @@ export const helpArticles: HelpArticle[] = [
         <p className="mt-1">GEM uses simple version numbers like v0.9. Each release page describes exactly what changed so you know what's new without having to go hunting.</p>
         <p className="font-medium text-gray-200 mt-3">Stay notified</p>
         <p className="mt-1">Enable push notifications (see <em>Enable push notifications</em>) to receive alerts for new events and messages. Major GEM updates may also be announced via email.</p>
-        <p className="mt-3 text-gray-500 text-xs">Have a feature request? Let us know at help@gem.aidanlenahan.com — we read everything.</p>
+        <p className="mt-3 text-gray-500 text-xs">Have a feature request? Let us know at help@gem.alenahan.net — we read everything.</p>
       </>
     ),
   },
@@ -99,7 +99,7 @@ export const helpArticles: HelpArticle[] = [
         <p className="mt-1">For anything not covered here — bugs, account issues, feedback, or general questions — reach out directly:</p>
         <ul className="list-disc list-inside space-y-1 mt-2">
           <li>Visit the <strong>Contact</strong> page from the menu</li>
-          <li>Email <strong>help@gem.aidanlenahan.com</strong></li>
+          <li>Email <strong>help@gem.alenahan.net</strong></li>
         </ul>
         <p className="mt-3">We're a small team and read every message. You'll usually hear back within a day or two.</p>
         <p className="font-medium text-gray-200 mt-3">Reporting a bug</p>
