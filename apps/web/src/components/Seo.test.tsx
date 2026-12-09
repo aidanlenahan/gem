@@ -17,7 +17,7 @@ afterEach(() => {
 it('updates public metadata and removes the canonical when entering a private group', async () => {
   const view = render(<MemoryRouter initialEntries={['/home']}><Seo /><Navigation /></MemoryRouter>)
   await waitFor(() => expect(document.title).toBe('GEM — Group Event Manager'))
-  expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe('https://gem.aidanlenahan.com/home')
+  expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe('https://gem.alenahan.net/home')
   view.getByRole('button').click()
   await waitFor(() => expect(document.head.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex, follow'))
   expect(document.head.querySelector('link[rel="canonical"]')).toBeNull()
@@ -32,5 +32,5 @@ it('canonicalizes query variants to the public page and updates an existing desc
   render(<MemoryRouter initialEntries={['/help?contact=1']}><Seo /></MemoryRouter>)
   expect(document.head.querySelectorAll('meta[name="description"]')).toHaveLength(1)
   expect(meta.content).toContain('Learn how')
-  expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe('https://gem.aidanlenahan.com/help')
+  expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe('https://gem.alenahan.net/help')
 })

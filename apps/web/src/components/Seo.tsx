@@ -51,7 +51,7 @@ export default function Seo() {
         canonical.rel = 'canonical'
         document.head.appendChild(canonical)
       }
-      canonical.href = `https://gem.aidanlenahan.com${path}`
+      canonical.href = `https://gem.alenahan.net${path}`
       setMeta('property', 'og:url', canonical.href)
     } else {
       canonical?.remove()

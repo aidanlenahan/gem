@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://gem.aidanlenahan.com/sitemap.xml
+Sitemap: https://gem.alenahan.net/sitemap.xml

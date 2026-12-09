@@ -3,7 +3,7 @@
 // FIXED VERSION of the deployed `cf-error-pages` worker.
 //
 // Bug in the deployed version: it replaced EVERY 4xx/5xx response — including
-// JSON responses from api-gem.aidanlenahan.com — with an HTML page that has no
+// JSON responses from api-gem.alenahan.net — with an HTML page that has no
 // headers. Browsers then saw a CORS failure (no Access-Control-Allow-Origin),
 // so the app showed "You appear to be offline" for a wrong password, for a
 // logged-out /users/me check, for rate limits (Retry-After was dropped too),
@@ -14,8 +14,8 @@
 // HTML pass through untouched. If the origin is unreachable we still return a
 // branded 503 for navigations and a JSON 503 (with CORS) for API calls.
 
-const DEV_HOSTS = new Set(["gem-dev.aidanlenahan.com", "api-gem-dev.aidanlenahan.com"]);
-const API_HOSTS = new Set(["api-gem.aidanlenahan.com", "api-gem-dev.aidanlenahan.com"]);
+const DEV_HOSTS = new Set(["gem-dev.alenahan.net", "api-gem-dev.alenahan.net"]);
+const API_HOSTS = new Set(["api-gem.alenahan.net", "api-gem-dev.alenahan.net"]);
 
 const PROD_ERRORS = {
   400: ["Bad Request", "The request was malformed or invalid."],
@@ -46,8 +46,8 @@ const DEV_ERRORS = {
 };
 
 const ALLOWED_ORIGINS = new Set([
-  "https://gem.aidanlenahan.com",
-  "https://gem-dev.aidanlenahan.com",
+  "https://gem.alenahan.net",
+  "https://gem-dev.alenahan.net",
 ]);
 
 /** True only for a top-level browser page load that wants HTML. */
@@ -120,9 +120,9 @@ function errorPage(status, title, message, isDev) {
         <a href="/">Go home</a>
       </div>`
     : `<div class="footer">
-        <a href="https://status.aidanlenahan.com/status/gem">Status page</a>
+        <a href="https://status.alenahan.net/status/gem">Status page</a>
         <span class="footer-dot">&middot;</span>
-        <a href="mailto:help@gem.aidanlenahan.com">help@gem.aidanlenahan.com</a>
+        <a href="mailto:help@gem.alenahan.net">help@gem.alenahan.net</a>
         <span class="footer-dot">&middot;</span>
         <a href="/">Go home</a>
       </div>`;
@@ -132,7 +132,7 @@ function errorPage(status, title, message, isDev) {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${status} — ${title} \xB7 Gem</title>
-  <link rel="icon" href="https://gem.aidanlenahan.com/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="https://gem.alenahan.net/favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700&family=Work+Sans:wght@400;500&display=swap" rel="stylesheet" />

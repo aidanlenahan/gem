@@ -3070,7 +3070,7 @@ app.post("/notifications/test/email", { config: { rateLimit: { max: 3, timeWindo
 
   if (!isMailConfigured()) {
     return reply.status(503).send({
-      error: "Email not configured. Set SMTP_USER and SMTP_PASS in the environment.",
+      error: "Email not configured. Set CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_EMAIL_API_TOKEN (or SMTP_USER + SMTP_PASS).",
       code: "EMAIL_NOT_CONFIGURED",
     });
   }

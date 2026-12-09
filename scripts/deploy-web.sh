@@ -45,8 +45,8 @@ sudo systemctl restart gem-api
 # gem-web serves dist-prod, so build there (this used to build into dist/,
 # which nothing serves).
 echo "==> Building web (dist-prod)..."
-VITE_API_BASE_URL="https://api-gem.aidanlenahan.com" \
-  VITE_SOCKET_URL="https://api-gem.aidanlenahan.com" \
+VITE_API_BASE_URL="https://api-gem.alenahan.net" \
+  VITE_SOCKET_URL="https://api-gem.alenahan.net" \
   VITE_SENTRY_DSN="$(grep -E '^SENTRY_DSN=' "${_smtp_env}" 2>/dev/null | cut -d= -f2- | tr -d '\n\r ' || true)" \
   npm --workspace apps/web run build:fast -- --outDir dist-prod
 find apps/web/dist-prod -name '*.map' -type f -delete
