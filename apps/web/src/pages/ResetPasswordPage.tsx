@@ -115,28 +115,34 @@ export default function ResetPasswordPage() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value.slice(0, 32))}
-              placeholder="New password (8–32 chars)"
-              maxLength={32}
-              required
-              autoComplete="new-password"
-              className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            />
+            <label className="block">
+              <span className="block text-sm font-medium text-gray-300 mb-1.5">New password</span>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value.slice(0, 32))}
+                placeholder="New password (8–32 chars)"
+                autoComplete="new-password"
+                maxLength={32}
+                required
+                className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </label>
           </div>
           <div>
-            <input
-              type="password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value.slice(0, 32))}
-              placeholder="Confirm new password"
-              maxLength={32}
-              required
-              autoComplete="new-password"
-              className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            />
+            <label className="block">
+              <span className="block text-sm font-medium text-gray-300 mb-1.5">Confirm new password</span>
+              <input
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value.slice(0, 32))}
+                placeholder="Confirm new password"
+                autoComplete="new-password"
+                maxLength={32}
+                required
+                className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </label>
           </div>
 
           {fieldError && <p className="text-red-400 text-sm">{fieldError}</p>}

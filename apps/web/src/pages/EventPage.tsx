@@ -880,16 +880,19 @@ export default function EventPage() {
               key={n}
               onClick={() => handleRating(n)}
               aria-label={`Rate ${n} star${n > 1 ? 's' : ''}`}
+              aria-pressed={n === event.myRating}
               disabled={rating.isPending}
-              className={`text-2xl transition-transform hover:scale-110 disabled:opacity-50 ${
-                n <= (event.myRating ?? 0) ? 'text-amber-400' : 'text-gray-700 hover:text-amber-300'
+              className={`p-1 -m-1 rounded-md transition-transform hover:scale-110 disabled:opacity-50 ${
+                n <= (event.myRating ?? 0) ? 'text-amber-400' : 'text-gray-600 hover:text-amber-300'
               }`}
             >
-              ★
+              <svg xmlns="http://www.w3.org/2000/svg" className="w-7 h-7" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M11.48 3.5a.56.56 0 0 1 1.04 0l2.13 5.11a.56.56 0 0 0 .48.35l5.52.44c.5.04.7.66.32.99l-4.2 3.6a.56.56 0 0 0-.18.56l1.28 5.39a.56.56 0 0 1-.84.61l-4.73-2.89a.56.56 0 0 0-.59 0l-4.73 2.89a.56.56 0 0 1-.84-.61l1.28-5.39a.56.56 0 0 0-.18-.56l-4.2-3.6a.56.56 0 0 1 .32-.99l5.52-.44a.56.56 0 0 0 .48-.35l2.12-5.11Z" />
+              </svg>
             </button>
           ))}
           {event.myRating != null && (
-            <span className="text-xs text-gray-500 self-center ml-1">Your rating: {event.myRating}★</span>
+            <span className="text-xs text-gray-500 self-center ml-1">Your rating: {event.myRating} of 5</span>
           )}
         </div>
       </section>
@@ -919,8 +922,8 @@ export default function EventPage() {
           )}
         </div>
 
-        {mediaData?.mediaUpload && !mediaData.mediaUpload.enabled && (
-          <p className="text-gray-600 text-xs mb-2">Media uploads are disabled for this group.</p>
+        {mediaData?.mediaUpload && !mediaData.mediaUpload.enabled && !!mediaData.media?.length && (
+          <p className="text-gray-500 text-xs mb-2">Media uploads are disabled for this group.</p>
         )}
 
         {!mediaData?.media?.length ? (
@@ -933,7 +936,7 @@ export default function EventPage() {
               </svg>
             }
             title="No media yet"
-            description="Upload photos to capture this event."
+            description={mediaData?.mediaUpload && !mediaData.mediaUpload.enabled ? 'Photo uploads are turned off for this group.' : 'Upload photos to capture this event.'}
           />
         ) : (
           <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2">
@@ -941,7 +944,7 @@ export default function EventPage() {
               const canDelete = m.uploaderId === currentUser?.id || isAdmin
               return (
                 <div key={m.id} className="relative group">
-                  <button
+                  <button aria-label="Open photo"
                     type="button"
                     onClick={() => setLightboxIndex(i)}
                     className="block w-full aspect-square bg-gray-800 rounded-lg overflow-hidden"

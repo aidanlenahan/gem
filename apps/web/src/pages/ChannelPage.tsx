@@ -1533,7 +1533,7 @@ export default function ChannelPage() {
                   <span className="ml-2 text-xs font-normal text-gray-500">{pinnedMessages.length}</span>
                 </h2>
               </div>
-              <button
+              <button aria-label="Close"
                 onClick={() => setShowPinnedModal(false)}
                 className="text-gray-500 hover:text-white transition-colors p-1"
               >
@@ -1589,7 +1589,7 @@ export default function ChannelPage() {
           >
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-white">#{channel.name}</h2>
-              <button
+              <button aria-label="Close"
                 onClick={() => setShowChannelSettingsModal(false)}
                 className="text-gray-500 hover:text-white transition-colors"
               >
@@ -1735,7 +1735,7 @@ function ManageSubscribersModal({
       <div className="bg-gray-900 rounded-2xl shadow-2xl w-full max-w-md p-6 border border-gray-700 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-white">Members of #{channelName}</h2>
-          <button onClick={onClose} className="text-gray-500 hover:text-white">
+          <button aria-label="Close" onClick={onClose} className="text-gray-500 hover:text-white">
             <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>

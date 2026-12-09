@@ -573,6 +573,8 @@ async function seedDemoData(demoUserId: string): Promise<string[]> {
   const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000);
   const daysFrom = (d: number) => new Date(now.getTime() + d * 86_400_000);
   const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000);
+  // Backdated seed messages keep updatedAt = createdAt so the UI doesn't mark them "(edited)".
+  const unedited = <T extends { createdAt: Date }>(rows: T[]) => rows.map((r) => ({ ...r, updatedAt: r.createdAt }));
 
   // Create 4 dummy users for this session (not real — deleted with session)
   // Use 12 hex chars from demoUserId (48 bits) to avoid username collisions.
@@ -663,12 +665,12 @@ async function seedDemoData(demoUserId: string): Promise<string[]> {
 
   // Channel messages (back-dated for realism)
   await prisma.message.createMany({
-    data: [
+    data: unedited([
       { channelId: hikeChannel.id, userId: alex.id,    content: "Hey everyone! Trail map for Saturday is posted in the event details 🗺️", createdAt: hoursAgo(18) },
       { channelId: hikeChannel.id, userId: sam.id,     content: "Will there be parking at Lot B or should we carpool?", createdAt: hoursAgo(17) },
       { channelId: hikeChannel.id, userId: alex.id,    content: "Lot B usually has plenty of space early morning. Let's aim for 7am?", createdAt: hoursAgo(16) },
       { channelId: hikeChannel.id, userId: demoUserId, content: "7am works for me. See everyone there!", createdAt: hoursAgo(15) },
-    ],
+    ]),
   });
 
   // ── Group 2: Movie Night Crew ──────────────────────────────────────────────
@@ -730,13 +732,13 @@ async function seedDemoData(demoUserId: string): Promise<string[]> {
   });
 
   await prisma.message.createMany({
-    data: [
+    data: unedited([
       { channelId: movieChannel.id, userId: jordan.id,  content: "OK so the Marvel marathon: are we doing MCU release order or story chronological order?", createdAt: hoursAgo(30) },
       { channelId: movieChannel.id, userId: casey.id,   content: "Release order obviously 😤 that's how we experienced it", createdAt: hoursAgo(29) },
       { channelId: movieChannel.id, userId: alex.id,    content: "I vote chronological just to mess with everyone", createdAt: hoursAgo(28) },
       { channelId: movieChannel.id, userId: demoUserId, content: "Release order. Starting with Iron Man is non-negotiable.", createdAt: hoursAgo(27) },
       { channelId: movieChannel.id, userId: jordan.id,  content: "Release order wins. Iron Man it is 🦾", createdAt: hoursAgo(26) },
-    ],
+    ]),
   });
 
   // ── Group 3: Book Club ─────────────────────────────────────────────────────
@@ -796,14 +798,14 @@ async function seedDemoData(demoUserId: string): Promise<string[]> {
   });
 
   await prisma.message.createMany({
-    data: [
+    data: unedited([
       { channelId: bookGeneralChannel.id, userId: sam.id,     content: "Just finished chapter 10 and I have SO many questions 🤯", createdAt: daysAgo(2) },
       { channelId: bookGeneralChannel.id, userId: jordan.id,  content: "Same, no spoilers from me but wow the reveal is wild", createdAt: daysAgo(2) },
       { channelId: bookGeneralChannel.id, userId: demoUserId, content: "I'm on chapter 12 — this might be my favorite book we've read", createdAt: daysAgo(1) },
       { channelId: bookReadChannel.id,    userId: sam.id,     content: "Theory: Rocky is the most interesting character in sci-fi in the last decade. Discuss.", createdAt: hoursAgo(5) },
       { channelId: bookReadChannel.id,    userId: jordan.id,  content: "100% agree. The communication chapters are brilliant.", createdAt: hoursAgo(4) },
       { channelId: bookReadChannel.id,    userId: demoUserId, content: "The way Weir builds their relationship is just chef's kiss", createdAt: hoursAgo(3) },
-    ],
+    ]),
   });
 
   // Ratings — pre-seed stars on every event so the rating widget is populated

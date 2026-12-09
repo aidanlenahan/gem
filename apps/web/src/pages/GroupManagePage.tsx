@@ -500,7 +500,7 @@ export default function GroupManagePage() {
               <p className="text-sm text-gray-200">Stats page</p>
               <p className="text-xs text-gray-500">When enabled, all group members can view group stats</p>
             </div>
-            <button
+            <button aria-label="Toggle stats page"
               type="button"
               onClick={handleToggleStats}
               disabled={statsToggling}
@@ -1086,7 +1086,7 @@ export default function GroupManagePage() {
                   <div className="bg-gray-900 border border-gray-700 rounded-2xl w-full max-w-lg shadow-2xl">
                     <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-gray-800">
                       <h4 className="text-base font-semibold text-white">Edit Template</h4>
-                      <button
+                      <button aria-label="Close"
                         type="button"
                         onClick={() => setTemplateEditId(null)}
                         className="text-gray-400 hover:text-gray-200 p-1"
@@ -1504,7 +1504,7 @@ function GroupMediaSubPage({ groupId, isAdmin }: { groupId: string; isAdmin: boo
             <p className="text-sm text-gray-200">Allow media uploads</p>
             <p className="text-xs text-gray-500">Members can upload photos to events in this group</p>
           </div>
-          <button
+          <button aria-label="Toggle media uploads"
             type="button"
             onClick={handleToggleEnabled}
             disabled={savingSettings}
@@ -1539,7 +1539,7 @@ function GroupMediaSubPage({ groupId, isAdmin }: { groupId: string; isAdmin: boo
               <p className="text-sm text-gray-200">Allow non-admin uploads</p>
               <p className="text-xs text-gray-500">When off, only owners and admins can upload</p>
             </div>
-            <button
+            <button aria-label="Toggle non-admin uploads"
               type="button"
               onClick={handleToggleNonAdmin}
               disabled={savingSettings}

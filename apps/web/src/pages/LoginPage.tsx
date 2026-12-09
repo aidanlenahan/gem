@@ -12,7 +12,7 @@ function BetaInfoModal({ onClose }: { onClose: () => void }) {
       >
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-base font-bold text-white">GEM is in beta</h2>
-          <button type="button" onClick={onClose} className="text-gray-500 hover:text-white transition-colors mt-0.5">
+          <button aria-label="Close" type="button" onClick={onClose} className="text-gray-500 hover:text-white transition-colors mt-0.5">
             <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>
@@ -304,7 +304,7 @@ export default function LoginPage() {
       <div className="w-full max-w-sm bg-gray-900 rounded-2xl shadow-xl p-8 space-y-6 border border-gray-800">
         <div>
           <h1 className="text-2xl font-bold text-white">GEM</h1>
-          <p className="text-indigo-400/70 text-xs font-medium tracking-wide uppercase mt-0.5">Group Event Manager</p>
+          <p className="text-gray-400 text-sm mt-0.5">Group Event Manager</p>
           <p className="text-gray-400 text-sm mt-2">Sign in to your account</p>
         </div>
 
@@ -312,23 +312,29 @@ export default function LoginPage() {
         {mode === 'password' && (
           <>
             <form onSubmit={handlePasswordLogin} className="space-y-4">
-              <input
-                type="text"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Email or username"
-                required
-                autoComplete="username"
-                className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password"
-                required
-                className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
+              <label className="block">
+                <span className="block text-sm font-medium text-gray-300 mb-1.5">Email or username</span>
+                <input
+                  type="text"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  required
+                  autoComplete="username"
+                  className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </label>
+              <label className="block">
+                <span className="block text-sm font-medium text-gray-300 mb-1.5">Password</span>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  autoComplete="current-password"
+                  className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </label>
               {error && <p className="text-red-400 text-sm">{error}</p>}
               {!verifyUserId && (
                 <button
@@ -352,6 +358,8 @@ export default function LoginPage() {
                   value={verifyCode}
                   onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="000000"
+                  aria-label="6-digit code"
+                  autoComplete="one-time-code"
                   maxLength={6}
                   autoFocus
                   className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white text-center text-2xl tracking-widest placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -403,14 +411,17 @@ export default function LoginPage() {
               <p className="text-gray-400 text-sm">
                 We'll send a one-time code and a temporary sign-in link to your email address.
               </p>
-              <input
-                type="email"
-                value={otpEmail}
-                onChange={(e) => setOtpEmail(e.target.value)}
-                placeholder="Email"
-                required
-                className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
+              <label className="block">
+                <span className="block text-sm font-medium text-gray-300 mb-1.5">Email</span>
+                <input
+                  type="email"
+                  value={otpEmail}
+                  onChange={(e) => setOtpEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  required
+                  className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </label>
               {error && <p className="text-red-400 text-sm">{error}</p>}
               <button
                 type="submit"
@@ -453,6 +464,8 @@ export default function LoginPage() {
                 value={otp}
                 onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 placeholder="000000"
+                  aria-label="6-digit code"
+                  autoComplete="one-time-code"
                 maxLength={6}
                 required
                 autoFocus

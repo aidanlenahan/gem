@@ -170,6 +170,14 @@ pre {
   --color-indigo-950: oklch(27.9% 0.077 45.635);
 }
 
+/* Muted text — Tailwind's gray-500/600 fall below WCAG AA (4.5:1) on
+   GEM's near-black surfaces. Lift them so secondary text, placeholders
+   and meta labels stay readable; light mode sets its own values below. */
+:root {
+  --color-gray-500: #8b94a4; /* 5.8:1 on gray-900 */
+  --color-gray-600: #7d8696; /* 4.8:1 on gray-900 */
+}
+
 /* ============================================================
    Light Mode — applied when <html data-theme="light">
    Remaps Tailwind v4 gray scale so dark surfaces become light
@@ -194,8 +202,8 @@ pre {
   --color-gray-900: #f0ede3;
   --color-gray-800: #e3dfd7;
   --color-gray-700: #cdc8c0;
-  --color-gray-600: #8e8980;
-  --color-gray-500: #6d6a64;
+  --color-gray-600: #66625b;
+  --color-gray-500: #5e5b55;
   --color-gray-400: #4b4844;
   --color-gray-300: #363330;
   --color-gray-200: #252220;
@@ -218,3 +226,64 @@ pre {
   background: #f8f7f1;
 }
 
+
+/* Text on solid colour fills stays white in light mode. The light theme
+   remaps --color-white to near-black for text on light surfaces; restore
+   it inside saturated fills (buttons, avatar tiles, active nav, banners).
+   In the base layer so explicit text-* utilities still win. */
+@layer base {
+  [data-theme="light"] .bg-indigo-500,
+  [data-theme="light"] .bg-indigo-600,
+  [data-theme="light"] .bg-indigo-700,
+  [data-theme="light"] .bg-indigo-800,
+  [data-theme="light"] .bg-indigo-900,
+  [data-theme="light"] .bg-red-500,
+  [data-theme="light"] .bg-red-600,
+  [data-theme="light"] .bg-red-700,
+  [data-theme="light"] .bg-red-800,
+  [data-theme="light"] .bg-red-900,
+  [data-theme="light"] .bg-green-500,
+  [data-theme="light"] .bg-green-600,
+  [data-theme="light"] .bg-green-700,
+  [data-theme="light"] .bg-green-800,
+  [data-theme="light"] .bg-green-900,
+  [data-theme="light"] .bg-emerald-500,
+  [data-theme="light"] .bg-emerald-600,
+  [data-theme="light"] .bg-emerald-700,
+  [data-theme="light"] .bg-emerald-800,
+  [data-theme="light"] .bg-emerald-900,
+  [data-theme="light"] .bg-violet-500,
+  [data-theme="light"] .bg-violet-600,
+  [data-theme="light"] .bg-violet-700,
+  [data-theme="light"] .bg-violet-800,
+  [data-theme="light"] .bg-violet-900,
+  [data-theme="light"] .bg-blue-500,
+  [data-theme="light"] .bg-blue-600,
+  [data-theme="light"] .bg-blue-700,
+  [data-theme="light"] .bg-blue-800,
+  [data-theme="light"] .bg-blue-900,
+  [data-theme="light"] .bg-rose-500,
+  [data-theme="light"] .bg-rose-600,
+  [data-theme="light"] .bg-rose-700,
+  [data-theme="light"] .bg-rose-800,
+  [data-theme="light"] .bg-rose-900,
+  [data-theme="light"] .bg-amber-900,
+  [data-theme="light"] .bg-yellow-900,
+  [data-theme="light"] .bg-yellow-800,
+  [data-theme="light"] .bg-amber-800,
+  [data-theme="light"] [class~="bg-indigo-950/80"],
+  [data-theme="light"] [class~="bg-red-950/80"] {
+    --color-white: #ffffff;
+    color: #ffffff;
+  }
+}
+
+/* Respect the OS "reduce motion" setting */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

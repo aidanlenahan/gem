@@ -807,7 +807,7 @@ function MediaTab() {
               When disabled, no group can use media uploads (profile photos are unaffected).
             </p>
           </div>
-          <button
+          <button aria-label="Toggle media uploads"
             type="button"
             onClick={toggleEnabled}
             disabled={saving}

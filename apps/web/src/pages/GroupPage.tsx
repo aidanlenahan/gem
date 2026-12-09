@@ -111,7 +111,7 @@ function AdminEventCard({ event, canDelete, layout }: { event: EventSummary; can
               </button>
             </>
           ) : (
-            <button
+            <button aria-label="Delete"
               onClick={(e) => { e.preventDefault(); setConfirmDelete(true) }}
               className="text-xs px-2 py-1 rounded-lg bg-gray-900/80 border border-gray-700 text-red-400 hover:bg-red-900/30 transition-colors opacity-0 group-hover:opacity-100"
             >
@@ -1361,7 +1361,7 @@ export default function GroupPage() {
                 <div className="grid grid-cols-3 sm:grid-cols-4 gap-1 sm:gap-1.5">
                   {albumPhotosData.media.map((photo, i) => (
                     <div key={photo.id} className="group relative">
-                      <button
+                      <button aria-label="Open photo"
                         type="button"
                         onClick={() => setMediaLightboxIndex(i)}
                         className="w-full aspect-square overflow-hidden rounded-lg bg-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -1498,7 +1498,7 @@ export default function GroupPage() {
           <div className="bg-gray-900 rounded-2xl shadow-2xl w-full max-w-md p-6 border border-gray-700 space-y-5">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-white">Calendar Feed</h2>
-              <button type="button" onClick={() => setShowCalendarModal(false)} className="text-gray-500 hover:text-gray-300 text-sm">✕</button>
+              <button aria-label="Close" type="button" onClick={() => setShowCalendarModal(false)} className="text-gray-500 hover:text-gray-300 text-sm">✕</button>
             </div>
 
             {/* Feed URL */}

@@ -305,7 +305,7 @@ export default function ProfilePage() {
               <p className="text-sm text-gray-300">Show email on profile</p>
               <p className="text-xs text-gray-500">Other group members can see your email on your public profile</p>
             </div>
-            <button
+            <button aria-label="Toggle show email on profile"
               type="button"
               onClick={handleToggleShowEmail}
               disabled={showEmailToggling}

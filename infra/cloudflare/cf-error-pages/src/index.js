@@ -25,10 +25,10 @@ const PROD_ERRORS = {
   429: ["Too Many Requests", "You're sending requests too quickly. Wait a moment and try again."],
   500: ["Server Error", "Something went wrong on our end. We've been notified and are working on it."],
   502: ["Bad Gateway", "The server returned an unexpected response. This is usually temporary."],
-  503: ["Service Unavailable", "Gem is temporarily offline for maintenance or is experiencing issues."],
+  503: ["Service Unavailable", "GEM is temporarily offline for maintenance or is experiencing issues."],
   504: ["Gateway Timeout", "The server took too long to respond. Please try again in a moment."],
   524: ["Request Timeout", "The connection to the server timed out. Please try again."],
-  530: ["Service Unavailable", "Gem is temporarily offline. Check the status page for updates."],
+  530: ["Service Unavailable", "GEM is temporarily offline. Check the status page for updates."],
 };
 
 const DEV_ERRORS = {
@@ -131,7 +131,7 @@ function errorPage(status, title, message, isDev) {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${status} — ${title} \xB7 Gem</title>
+  <title>${status} — ${title} \xB7 GEM</title>
   <link rel="icon" href="https://gem.alenahan.net/favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -174,7 +174,7 @@ function errorPage(status, title, message, isDev) {
   <div class="card">
     <a class="wordmark" href="/">
       ${LOGO_SVG}
-      <span class="wordmark-text">Gem</span>
+      <span class="wordmark-text">GEM</span>
     </a>
     <div class="status-code">${status}</div>
     <h1>${title}</h1>

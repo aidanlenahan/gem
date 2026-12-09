@@ -562,7 +562,7 @@ export default function SettingsPage() {
                 tagPrefsData.preferences.map((pref) => (
                   <div key={pref.tagId} className="flex items-center justify-between py-1">
                     <span className="text-sm text-gray-300">{pref.tagName}</span>
-                    <button
+                    <button aria-label={`Toggle ${pref.tagName} notifications`}
                       onClick={() =>
                         updateTagPref.mutate(
                           { tagId: pref.tagId, subscribed: !pref.subscribed },
@@ -598,7 +598,7 @@ export default function SettingsPage() {
               <p className="text-sm font-medium text-white">Show email on profile</p>
               <p className="text-xs text-gray-500 mt-0.5">Other group members can see your email on your public profile</p>
             </div>
-            <button
+            <button aria-label="Show email on profile"
               type="button"
               role="switch"
               aria-checked={!!user?.showEmail}

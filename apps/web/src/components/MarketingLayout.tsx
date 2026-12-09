@@ -283,7 +283,7 @@ export default function MarketingLayout() {
       <footer className="border-t border-gray-800/60 py-8 px-4">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-gray-500">
           <span className="font-semibold text-indigo-400">GEM</span>
-          <div className="flex gap-5">
+          <div className="flex flex-wrap justify-center gap-x-5 gap-y-2 whitespace-nowrap">
             <Link to="/updates" className="hover:text-gray-300 transition-colors">Updates</Link>
             <Link to="/help" className="hover:text-gray-300 transition-colors">Help</Link>
             <Link to="/help?contact=1" className="hover:text-gray-300 transition-colors">Contact</Link>

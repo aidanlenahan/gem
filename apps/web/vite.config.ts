@@ -40,7 +40,7 @@ export default defineConfig({
         name: 'GEM — Group Event Manager',
         short_name: 'GEM',
         description: 'Plan events and chat with your friend group',
-        theme_color: '#4f46e5',
+        theme_color: '#030712',
         background_color: '#030712',
         display: 'standalone',
         start_url: '/',
