@@ -57,6 +57,7 @@
 - Self-hosted on a VPS via systemd services (`gem-api`, `gem-web`, `gem-api-dev`, `gem-web-dev`)
 - Public domain: `gem.alenahan.net` / `api-gem.alenahan.net` (dev: `gem-dev.` / `api-gem-dev.alenahan.net`) via the `gem-prod` Cloudflare Tunnel (locally managed, `/etc/cloudflared/config.yml`). Moved from `aidanlenahan.com` 2026-12-09; old hosts 301/308-redirect at Cloudflare.
 - Build + restart via `npm run deploy:prod` / `npm run deploy:dev`
+- CI (GitHub Actions): `Security` (typecheck, lint, tests, build, npm audit, TruffleHog, Semgrep; emails results through Cloudflare Email Sending), `CodeQL`, `Dependency Review` on PRs, and `Release` (creates the GitHub release when a `v*` tag is pushed)
 - Managed Postgres: Neon/Supabase/RDS (or local Docker for dev)
 - Managed Redis: Upstash/Redis Cloud (or local Docker for dev)
 - Object storage: Cloudflare R2/S3 (MinIO locally via Docker)
@@ -79,6 +80,7 @@
 - Signed upload URLs for media
 - Encryption in transit + at rest via provider defaults
 - Secrets in environment variables only (`.env` not committed)
+- Vulnerable transitive deps pinned via root `package.json` `overrides` (`ws`, `effect`)
 
 ## Why This Stack
 - TypeScript end-to-end lowers schema drift risk.

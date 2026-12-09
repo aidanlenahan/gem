@@ -92,11 +92,9 @@ jobs:
   # -----------------------------------------------------------------------
   # Notify on success — emails both recipients when all checks pass
   #
-  # Required GitHub secrets (copy values from apps/api/.env):
-  #   SMTP_HOST  — smtp.titan.email
-  #   SMTP_PORT  — 465
-  #   SMTP_USER  — devalert@gem.alenahan.net
-  #   SMTP_PASS  — (value from .env)
+  # Required GitHub secrets (Cloudflare Email Sending):
+  #   CLOUDFLARE_ACCOUNT_ID       — Cloudflare account id
+  #   CLOUDFLARE_EMAIL_API_TOKEN  — send-only Email Sending token
   # -----------------------------------------------------------------------
   notify_success:
     name: Success Notification
@@ -105,17 +103,11 @@ jobs:
     if: ${{ needs.checks.result == 'success' && needs.audit.result == 'success' && needs.secrets.result == 'success' && needs.sast.result == 'success' }}
     steps:
       - name: Send success email
-        uses: dawidd6/action-send-mail@62a2d05b79935ad4fb90ce9079928099579c14ac # v9
-        with:
-          server_address: ${{ secrets.SMTP_HOST }}
-          server_port: ${{ secrets.SMTP_PORT }}
-          secure: true
-          username: ${{ secrets.SMTP_USER }}
-          password: ${{ secrets.SMTP_PASS }}
-          subject: "[GEM] ✓ Security passed — ${{ github.ref_name }} (Run #${{ github.run_number }})"
-          to: aidanlenahan@gmail.com,awood4555@gmail.com
-          from: "GEM Security <${{ secrets.SMTP_USER }}>"
-          html_body: |
+        env:
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_EMAIL_API_TOKEN }}
+          SUBJECT: "[GEM] ✓ Security passed — ${{ github.ref_name }} (Run #${{ github.run_number }})"
+          HTML: |
             <div style="font-family:system-ui,sans-serif;max-width:640px;margin:0 auto">
               <div style="background:#16a34a;color:#fff;padding:16px 24px;border-radius:8px 8px 0 0">
                 <p style="margin:0;font-size:11px;letter-spacing:.08em;opacity:.85;text-transform:uppercase">GEM Security</p>
@@ -164,6 +156,10 @@ jobs:
                 </p>
               </div>
             </div>
+        run: |
+          jq -n --arg s "$SUBJECT" --arg h "$HTML" '{from:{address:"devalert@gem.alenahan.net",name:"GEM Security"},to:["aidanlenahan@gmail.com","awood4555@gmail.com"],subject:$s,html:$h}' > mail.json
+          curl -sS --fail-with-body -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/email/sending/send" \
+            -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" --data @mail.json
 
   # -----------------------------------------------------------------------
   # Notify on failure — emails both recipients with run details and log link
@@ -196,17 +192,11 @@ jobs:
           echo "EOF" >> $GITHUB_OUTPUT
 
       - name: Send failure email
-        uses: dawidd6/action-send-mail@62a2d05b79935ad4fb90ce9079928099579c14ac # v9
-        with:
-          server_address: ${{ secrets.SMTP_HOST }}
-          server_port: ${{ secrets.SMTP_PORT }}
-          secure: true
-          username: ${{ secrets.SMTP_USER }}
-          password: ${{ secrets.SMTP_PASS }}
-          subject: "[GEM] ✗ Security check failed — ${{ github.ref_name }} (Run #${{ github.run_number }})"
-          to: aidanlenahan@gmail.com,awood4555@gmail.com
-          from: "GEM Security <${{ secrets.SMTP_USER }}>"
-          html_body: |
+        env:
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_EMAIL_API_TOKEN }}
+          SUBJECT: "[GEM] ✗ Security check failed — ${{ github.ref_name }} (Run #${{ github.run_number }})"
+          HTML: |
             <div style="font-family:system-ui,sans-serif;max-width:640px;margin:0 auto">
               <div style="background:#dc2626;color:#fff;padding:16px 24px;border-radius:8px 8px 0 0">
                 <p style="margin:0;font-size:11px;letter-spacing:.08em;opacity:.85;text-transform:uppercase">GEM Security</p>
@@ -241,3 +231,7 @@ jobs:
                 </p>
               </div>
             </div>
+        run: |
+          jq -n --arg s "$SUBJECT" --arg h "$HTML" '{from:{address:"devalert@gem.alenahan.net",name:"GEM Security"},to:["aidanlenahan@gmail.com","awood4555@gmail.com"],subject:$s,html:$h}' > mail.json
+          curl -sS --fail-with-body -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/email/sending/send" \
+            -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" --data @mail.json

@@ -307,6 +307,20 @@ Ideas not yet scheduled for a release. No priority order.
     DONE 2026-12-09. Files: apps/api/src/lib/mailer.ts, apps/api/src/server.ts, apps/web/src/** (domain refs),
     apps/web/vite.config.ts, scripts/*.sh, infra/** (env + cloudflared examples, email-worker/), docs.
 
+[x] Design and accessibility polish from the 2026-12-09 audit — muted gray text lifted to WCAG AA in both
+    themes; light mode keeps white text on coloured fills; labels + autocomplete on login, forgot and
+    reset password; aria-labels on 18 icon-only buttons; SVG star rating; reduced-motion support; mobile
+    bottom tab bar on top-level screens; one banner at a time; landing page rebuilt around a product
+    preview; PWA theme colour matches the app; demo messages no longer show "(edited)"; unused App.css removed.
+    DONE 2026-12-09. Files: apps/web/src/index.css, components/Layout.tsx, components/MarketingLayout.tsx,
+    pages/{Landing,Login,ForgotPassword,ResetPassword,Event,Group,GroupManage,Channel,Settings,Profile,
+    Notifications,Register,Developer}Page.tsx, hooks/useTheme.ts, index.html, vite.config.ts, apps/api/src/server.ts.
+
+[x] CI and dependency hardening — fixed high/critical npm advisories (engine.io, cross-spawn, ws, effect via
+    overrides); Security workflow emails through Cloudflare Email Sending instead of Titan SMTP; added
+    CodeQL, Dependency Review and tag-triggered Release workflows; web test timeout raised to 20s.
+    DONE 2026-12-09. Files: package.json, package-lock.json, apps/web/package.json, .github/workflows/*.
+
 [x] URL tab persistence on GroupPage — setActiveTab now calls navigate({ search: `?tab=${tab}` }, { replace: true })
     instead of setSearchParams, fixing the URL-not-updating issue in React Router v7. Also removed a
     hooks-after-conditional-returns bug: duplicate useQueryClient() at line 474 (after the groupLoading

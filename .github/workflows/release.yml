@@ -1,0 +1,38 @@
+name: Release
+
+# Pushing an annotated tag like v0.8 creates the GitHub release automatically.
+# Notes come from the tag message plus the commits since the previous tag.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; skipping."
+            exit 0
+          fi
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          title="$(git tag -l --format='%(contents:subject)' "$TAG")"
+          prev="$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)"
+          {
+            echo "## What's new in $TAG"
+            echo
+            if [ -n "$prev" ]; then git log --no-merges --format='- %s' "$prev..$TAG"; else git log --no-merges --format='- %s' "$TAG"; fi
+            echo
+            echo "Full changelog: https://gem.alenahan.net/updates"
+          } > notes.md
+          gh release create "$TAG" --title "${title:-$TAG}" --notes-file notes.md
