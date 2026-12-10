@@ -6,6 +6,10 @@ set -euo pipefail
 
 DEV_ENV_FILE="/etc/gem/gem-api-dev.env"
 DEV_API_URL="https://api-gem-dev.alenahan.net"
+PAGES_TOKEN_FILE="/etc/gem/cloudflare-pages.token"
+PAGES_PROJECT="gem"
+PAGES_BRANCH="staging"   # served at gem-dev.alenahan.net (behind Cloudflare Access)
+CF_ACCOUNT_ID="fe80ca345dc6e865ec7d582bd3264337"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 log() { echo "==> $*"; }
@@ -77,14 +81,14 @@ unset _db_url
 set -x
 
 # ── 8. Restart dev services ──────────────────────────────────────────────────
-log "Restarting dev services"
-sudo systemctl restart gem-api-dev gem-web-dev
+log "Restarting dev API"
+sudo systemctl restart gem-api-dev
 
 # ── 9. Wait for API to become healthy ───────────────────────────────────────
 { set +x; } 2>/dev/null
-log "Waiting for API to become healthy (up to 30s)..."
+log "Waiting for API to become healthy (up to 120s)..."
 _api_healthy=0
-for i in $(seq 1 30); do
+for i in $(seq 1 120); do
   if curl -sf "http://127.0.0.1:4001/health" >/dev/null 2>&1; then
     echo "  gem-api-dev  : healthy after ${i}s"
     _api_healthy=1
@@ -93,12 +97,20 @@ for i in $(seq 1 30); do
   sleep 1
 done
 if [[ "$_api_healthy" -eq 0 ]]; then
-  echo "  gem-api-dev  : FAILED to become healthy after 30s — last journal entries:"
+  echo "  gem-api-dev  : FAILED to become healthy after 120s — last journal entries:"
   journalctl -u gem-api-dev --since "60 seconds ago" --no-pager || true
   exit 1
 fi
-systemctl is-active --quiet gem-web-dev && echo "  gem-web-dev  : active" || echo "  gem-web-dev  : INACTIVE"
 journalctl -u gem-api-dev --since "30 seconds ago" --no-pager || true
+set -x
+
+# Publish the staging web build to the Pages "staging" branch. Tracing is
+# paused so the token never reaches the emailed deploy log.
+log "Publishing web to Cloudflare Pages (branch: $PAGES_BRANCH)"
+{ set +x; } 2>/dev/null
+CLOUDFLARE_API_TOKEN="$(cat "$PAGES_TOKEN_FILE")" CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID" \
+  npx wrangler pages deploy apps/web/dist-dev --project-name "$PAGES_PROJECT" --branch "$PAGES_BRANCH" \
+  --commit-hash "$(git rev-parse HEAD)" --commit-message "$(git log -1 --format=%s)" --commit-dirty=true
 set -x
 
 log "Done — dev environment live at https://gem-dev.alenahan.net"
