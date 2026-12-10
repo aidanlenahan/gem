@@ -300,6 +300,21 @@ Ideas not yet scheduled for a release. No priority order.
 === COMPLETED ===
 ========================================================
 
+[x] Prod readiness — prod database renamed gem_dev → gem_prod with its own non-superuser role (staging gets
+    gem_staging_app); web app moved off `vite preview` to Cloudflare Pages (prod on main, staging branch behind
+    Access); deploy scripts publish to Pages and keep 5 API builds; rollback-prod.sh for web/API; Sentry
+    environments via APP_ENV; env files and backups no longer world-readable; nightly backup cron fixed.
+    DONE 2026-12-10. Files: scripts/deploy-prod.sh, scripts/deploy-dev.sh, scripts/rollback-prod.sh,
+    scripts/setup/split-db-roles.sh, scripts/offsite-backup.sh, apps/web/public/_headers, infra/docker-compose.yml.
+
+[x] Design polish, round 2 — fonts self-hosted (@fontsource, no Google Fonts request); compact group cards;
+    back link above group and event titles; event actions above the title on phones; RSVP is a segmented
+    "Going / Maybe / Can't go" control that shows your answer; text no smaller than 11px; pin/close glyphs
+    replaced with SVG icons; hover-only controls also show on touch and keyboard focus.
+    DONE 2026-12-10. Files: apps/web/index.html, src/main.tsx, src/index.css, vite.config.ts,
+    components/{PageToolbar,EventCard,NotificationBell,icons}.tsx, pages/{Groups,Group,Event,Channel,
+    GroupGallery,Notifications,Updates}Page.tsx.
+
 [x] Move GEM from gem.aidanlenahan.com to gem.alenahan.net + Cloudflare email — DNS CNAMEs, tunnel ingress,
     gem-dev Access app, and 301/308 redirects from the old hosts. Email moved from Titan SMTP to Cloudflare
     Email Sending (noreply@ / devalert@gem.alenahan.net); help@gem.alenahan.net forwards through Email Routing

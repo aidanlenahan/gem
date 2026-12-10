@@ -54,13 +54,16 @@
 - Inline HTML templates — no external template dependency
 
 ## DevOps and Hosting
-- Self-hosted on a VPS via systemd services (`gem-api`, `gem-web`, `gem-api-dev`, `gem-web-dev`)
-- Public domain: `gem.alenahan.net` / `api-gem.alenahan.net` (dev: `gem-dev.` / `api-gem-dev.alenahan.net`) via the `gem-prod` Cloudflare Tunnel (locally managed, `/etc/cloudflared/config.yml`). Moved from `aidanlenahan.com` 2026-12-09; old hosts 301/308-redirect at Cloudflare.
-- Build + restart via `npm run deploy:prod` / `npm run deploy:dev`
+- Web app: static build on Cloudflare Pages, project `gem` (`gem-3iw.pages.dev`). Branch `main` serves `gem.alenahan.net`; branch `staging` serves `gem-dev.alenahan.net`. Pages security and cache headers live in `apps/web/public/_headers`. Staging and every `*.gem-3iw.pages.dev` preview URL sit behind the `gem-dev` Cloudflare Access app.
+- API: self-hosted on a VPS via systemd (`gem-api` on :4000, `gem-api-dev` on :4001), reached through the `gem-prod` Cloudflare Tunnel (`/etc/cloudflared/config.yml`) at `api-gem.alenahan.net` / `api-gem-dev.alenahan.net`. `gem-web` / `gem-web-dev` (`vite preview`) are retired.
+- Domain moved from `aidanlenahan.com` 2026-12-09; old hosts 301/308-redirect at Cloudflare.
+- Deploy: `npm run deploy:prod` / `npm run deploy:dev` build both apps, run migrations, restart the API, then publish the web build with `wrangler pages deploy` (token in `/etc/gem/cloudflare-pages.token`). Prod keeps the last 5 API builds in `apps/api/releases/`.
+- Rollback: `scripts/rollback-prod.sh web|api|both` — web rolls back to the previous Pages deployment, API restores the previous build and restarts.
+- Database: one Postgres 16 container with `gem_prod` (role `gem_prod_app`) and `gem_staging` (role `gem_staging_app`). Both roles are non-superuser and can connect only to their own database; `gem` stays as the admin superuser. Set up by `scripts/setup/split-db-roles.sh`.
+- Backups: nightly `pg_dump` to `backups/` (user crontab, 14 kept). Off-site restic-to-R2 script (`scripts/offsite-backup.sh`) is ready but not active until R2 is enabled.
+- Sentry environments come from `APP_ENV` (`production` / `staging`).
 - CI (GitHub Actions): `Security` (typecheck, lint, tests, build, npm audit, TruffleHog, Semgrep; emails results through Cloudflare Email Sending), `CodeQL`, `Dependency Review` on PRs, and `Release` (creates the GitHub release when a `v*` tag is pushed)
-- Managed Postgres: Neon/Supabase/RDS (or local Docker for dev)
-- Managed Redis: Upstash/Redis Cloud (or local Docker for dev)
-- Object storage: Cloudflare R2/S3 (MinIO locally via Docker)
+- Redis and MinIO run in local Docker alongside Postgres (`infra/docker-compose.yml`)
 
 ## Observability
 - Logging: Pino
