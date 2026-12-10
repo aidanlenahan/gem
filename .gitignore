@@ -27,6 +27,7 @@ vendor/
 dist/
 dist-prod/
 dist-dev/
+apps/api/releases/
 build/
 .next/
 .nuxt/

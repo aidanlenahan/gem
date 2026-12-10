@@ -5,6 +5,9 @@
 set -euo pipefail
 
 PROD_ENV_FILE="/etc/gem/gem-api.env"
+PAGES_TOKEN_FILE="/etc/gem/cloudflare-pages.token"
+PAGES_PROJECT="gem"
+CF_ACCOUNT_ID="fe80ca345dc6e865ec7d582bd3264337"
 PROD_API_URL="https://api-gem.alenahan.net"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -23,7 +26,11 @@ echo "  │  Deploying to PRODUCTION                │"
 echo "  │  gem.alenahan.net                       │"
 echo "  └─────────────────────────────────────────┘"
 echo ""
-read -r -p "Continue? [y/N] " confirm
+if [[ "${1:-}" == "--yes" ]]; then
+  confirm=y
+else
+  read -r -p "Continue? [y/N] " confirm
+fi
 if [[ "${confirm,,}" != "y" ]]; then
   echo "Aborted."
   exit 0
@@ -57,11 +64,19 @@ npm install
 log "Generating Prisma client"
 (cd apps/api && npx prisma generate)
 
+# Keep the outgoing API build so scripts/rollback-prod.sh can restore it.
+if [[ -f apps/api/dist-prod/server.js ]]; then
+  _rel="apps/api/releases/$(date +%Y%m%d-%H%M%S)-$(cat apps/api/dist-prod/.release 2>/dev/null || echo unknown)"
+  mkdir -p apps/api/releases && cp -a apps/api/dist-prod "$_rel"
+  ls -1dt apps/api/releases/*/ | tail -n +6 | xargs -r rm -rf   # keep the last 5
+  log "Saved previous API build to $_rel"
+fi
 log "Building API (dist-prod)"
 npm --workspace apps/api run build:prod
 mkdir -p apps/api/dist-prod/generated
 rm -rf apps/api/dist-prod/generated/prisma
 cp -r apps/api/src/generated/prisma apps/api/dist-prod/generated/
+git rev-parse --short HEAD > apps/api/dist-prod/.release
 
 log "Building web (targeting $PROD_API_URL)"
 VITE_API_BASE_URL="$PROD_API_URL" \
@@ -82,14 +97,14 @@ unset _db_url
 set -x
 
 # ── 9. Restart prod services ─────────────────────────────────────────────────
-log "Restarting prod services"
-sudo systemctl restart gem-api gem-web
+log "Restarting prod API"
+sudo systemctl restart gem-api
 
 # ── 10. Wait for API to become healthy ────────────────────────────────────────
 { set +x; } 2>/dev/null
-log "Waiting for API to become healthy (up to 30s)..."
+log "Waiting for API to become healthy (up to 120s)..."
 _api_healthy=0
-for i in $(seq 1 30); do
+for i in $(seq 1 120); do
   if curl -sf "http://127.0.0.1:4000/health" >/dev/null 2>&1; then
     echo "  gem-api  : healthy after ${i}s"
     _api_healthy=1
@@ -98,11 +113,20 @@ for i in $(seq 1 30); do
   sleep 1
 done
 if [[ "$_api_healthy" -eq 0 ]]; then
-  echo "  gem-api  : FAILED to become healthy after 30s — last journal entries:"
+  echo "  gem-api  : FAILED to become healthy after 120s — last journal entries:"
   journalctl -u gem-api --since "60 seconds ago" --no-pager || true
   exit 1
 fi
-systemctl is-active --quiet gem-web && echo "  gem-web  : active" || echo "  gem-web  : INACTIVE"
+
+# ── 11. Publish the web build to Cloudflare Pages ────────────────────────────
+# After the API is healthy, so new web code never calls an API that isn't live.
+# Tracing is paused: the token must not reach the emailed deploy log.
+log "Publishing web to Cloudflare Pages (project: $PAGES_PROJECT)"
+{ set +x; } 2>/dev/null
+CLOUDFLARE_API_TOKEN="$(cat "$PAGES_TOKEN_FILE")" CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID" \
+  npx wrangler pages deploy apps/web/dist-prod --project-name "$PAGES_PROJECT" --branch main \
+  --commit-hash "$(git rev-parse HEAD)" --commit-message "$(git log -1 --format=%s)" --commit-dirty=true
+set -x
 journalctl -u gem-api --since "30 seconds ago" --no-pager || true
 set -x
 
