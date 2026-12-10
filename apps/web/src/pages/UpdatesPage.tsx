@@ -374,7 +374,7 @@ function ReleaseRow({ release, isCurrent = false }: { release: Release; isCurren
           {release.changes.map((change, i) => (
             <li key={i} className="flex items-start gap-2.5 text-sm text-gray-300">
               <span
-                className={`shrink-0 mt-0.5 text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded border ${badgeStyles[change.type]}`}
+                className={`shrink-0 mt-0.5 text-[11px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded border ${badgeStyles[change.type]}`}
               >
                 {badgeLabel[change.type]}
               </span>

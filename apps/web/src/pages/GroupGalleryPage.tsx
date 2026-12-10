@@ -127,7 +127,7 @@ export default function GroupGalleryPage() {
                   decoding="async"
                 />
                 <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors" />
-                <div className="absolute bottom-0 inset-x-0 p-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="absolute bottom-0 inset-x-0 p-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity">
                   <Link
                     to={`/events/${photo.event.id}`}
                     onClick={(e) => e.stopPropagation()}
@@ -135,7 +135,7 @@ export default function GroupGalleryPage() {
                   >
                     {photo.event.title}
                   </Link>
-                  <p className="text-white/70 text-[10px] truncate leading-tight drop-shadow">
+                  <p className="text-white/70 text-[11px] truncate leading-tight drop-shadow">
                     {photo.uploader?.name ?? 'Unknown'}
                   </p>
                 </div>

@@ -5,8 +5,8 @@
   --text-h: #f1f5f9;
   --bg: #030712;
   --border: #1f2937;
-  --sans: 'Work Sans', 'Segoe UI', sans-serif;
-  --heading: 'Fraunces', Georgia, serif;
+  --sans: 'Work Sans Variable', 'Work Sans', 'Segoe UI', sans-serif;
+  --heading: 'Fraunces Variable', 'Fraunces', Georgia, serif;
   --mono: 'IBM Plex Mono', ui-monospace, monospace;
 
   font: 16px/1.45 var(--sans);

@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useGroups } from '../hooks/useGroups'
 import PageToolbar from '../components/PageToolbar'
 import { useQuery } from '@tanstack/react-query'
 import { useEvent, useEventAttendance, useRsvp, useEventRating, useEventMedia, useLikeMedia, useUpdateEvent, useDeleteEvent } from '../hooks/useEvents'
@@ -110,6 +111,7 @@ const MAX_EVENT_TAGS = 3
 
 export default function EventPage() {
   const { eventId } = useParams<{ eventId: string }>()
+  const { data: groupsData } = useGroups()
   const navigate = useNavigate()
   const currentUser = useAuthStore((s) => s.user)
   const toast = useToast()
@@ -399,6 +401,7 @@ export default function EventPage() {
   }
 
   const counts = attendance?.counts ?? { yes: 0, no: 0, maybe: 0 }
+  const myRsvp = attendance?.attendees?.find((a) => a.user.id === currentUser?.id)?.status
 
   const handleIcsDownload = async () => {
     const res = await fetch(`/api/events/${eventId}/calendar.ics`, {
@@ -485,9 +488,15 @@ export default function EventPage() {
         </div>
       )}
       {/* Event Header */}
+      <Link to={`/groups/${event.groupId}`} className="inline-flex items-center gap-1 mb-2 -ml-1 px-1 py-1 rounded-md text-sm text-gray-400 hover:text-gray-200 transition-colors">
+        <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+        </svg>
+        {groupsData?.groups?.find((g) => g.id === event.groupId)?.name ?? 'Back to group'}
+      </Link>
       <div className="mb-6">
-        <div className="flex items-start justify-between gap-3">
-          <h2 className="text-2xl font-bold text-white flex items-center gap-2">
+        <div className="flex flex-col-reverse sm:flex-row sm:items-start sm:justify-between gap-3">
+          <h2 className="text-2xl font-bold text-white flex items-center gap-2 min-w-0">
             {event.isPrivate && <LockIcon className="w-5 h-5 text-gray-500 shrink-0" />}
             {event.title}
           </h2>
@@ -535,7 +544,7 @@ export default function EventPage() {
                 </button>
               </>
             )}
-            <PageToolbar backTo={`/groups/${event.groupId}`} />
+            <PageToolbar showBack={false} />
           </div>
         </div>
         <p className="text-gray-400 mt-1">{formatDate(event.dateTime)}</p>
@@ -796,26 +805,27 @@ export default function EventPage() {
 
       {/* RSVP + Attendance */}
       <section aria-label="RSVP and attendance" className="bg-gray-900 border border-gray-800 rounded-2xl p-4 mb-6">
-        <div className="flex flex-wrap items-center gap-2 mb-3">
-          <span id="rsvp-label" className="text-sm text-gray-300">RSVP:</span>
-          <div role="group" aria-labelledby="rsvp-label" className="flex flex-wrap gap-2">
-          {(['yes', 'no', 'maybe'] as const).map((status) => (
-            <button
-              key={status}
-              onClick={() => handleRsvp(status)}
-              disabled={rsvp.isPending}
-              aria-label={`RSVP ${status}`}
-              className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-                status === 'yes'
-                  ? 'bg-green-900 text-green-300 hover:bg-green-800'
-                  : status === 'maybe'
-                    ? 'bg-yellow-900 text-yellow-300 hover:bg-yellow-800'
-                    : 'bg-red-900 text-red-300 hover:bg-red-800'
-              }`}
-            >
-              {status.charAt(0).toUpperCase() + status.slice(1)}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-3 mb-3">
+          <span id="rsvp-label" className="text-sm font-medium text-gray-300">Are you going?</span>
+          <div role="radiogroup" aria-labelledby="rsvp-label" className="grid grid-cols-3 rounded-xl bg-gray-800 p-1 w-full sm:w-auto sm:min-w-[20rem]">
+          {([['yes', 'Going'], ['maybe', 'Maybe'], ['no', 'Can’t go']] as const).map(([status, label]) => {
+            const selected = myRsvp === status
+            return (
+              <button
+                key={status}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => handleRsvp(status)}
+                disabled={rsvp.isPending}
+                className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-60 ${
+                  selected ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-300 hover:text-white hover:bg-gray-700'
+                }`}
+              >
+                {label}
+              </button>
+            )
+          })}
           </div>
         </div>
         <div className="flex gap-4 text-sm text-gray-400">

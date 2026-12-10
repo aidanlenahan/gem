@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { useParams, Link } from 'react-router-dom'
+import { PinIcon, XIcon } from '../components/icons'
 import PageToolbar from '../components/PageToolbar'
 import NotificationBell from '../components/NotificationBell'
 import { useKeyboardVisible, createSwipeRevealHandlers } from '../hooks/useMobile'
@@ -201,7 +202,7 @@ function ChannelList({
                 <span className="text-xs text-gray-600 ml-auto">★</span>
               )}
               {(ch.unreadCount ?? 0) > 0 && ch.id !== channelId && (
-                <span className="ml-auto bg-indigo-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none">
+                <span className="ml-auto bg-indigo-600 text-white text-[11px] font-bold px-1.5 py-0.5 rounded-full leading-none">
                   {ch.unreadCount! > 99 ? '99+' : ch.unreadCount}
                 </span>
               )}
@@ -838,7 +839,7 @@ export default function ChannelPage() {
                 className="flex items-center gap-1 p-1 rounded-lg text-amber-500 hover:text-amber-300 hover:bg-gray-800 transition-colors"
                 title={`${pinnedMessages.length} pinned message${pinnedMessages.length > 1 ? 's' : ''}`}
               >
-                <span className="text-base leading-none">📌</span>
+                <PinIcon className="w-4 h-4" />
                 <span className="text-xs font-medium tabular-nums">{pinnedMessages.length}</span>
               </button>
             )}
@@ -974,7 +975,7 @@ export default function ChannelPage() {
                       className={`p-1 rounded transition-colors hover:bg-gray-800 disabled:opacity-50 ${msg.pinned ? 'text-amber-400 hover:text-amber-300' : 'text-gray-500 hover:text-amber-400'}`}
                       title={msg.pinned ? 'Unpin message' : 'Pin message'}
                     >
-                      📌
+                      <PinIcon className="w-4 h-4" />
                     </button>
                   )}
                   {canDelete && (
@@ -990,7 +991,7 @@ export default function ChannelPage() {
                             onClick={() => setConfirmDeleteMessageId(null)}
                             className="p-1 rounded text-gray-500 hover:text-gray-300 hover:bg-gray-800 transition-colors text-xs"
                             title="Cancel"
-                          >✕</button>
+                          ><XIcon className="w-3.5 h-3.5" /></button>
                         </>
                       : <button
                           onClick={() => setConfirmDeleteMessageId(msg.id)}
@@ -1039,7 +1040,7 @@ export default function ChannelPage() {
               ) : (
                 <>
                   <MessageContent content={msg.content} currentUserId={currentUser?.id ?? ''} members={members} groupTags={groupTags} className={`text-[15px] break-words whitespace-pre-wrap ${isOwn ? 'text-white' : 'text-gray-100'}`} />
-                  {wasEdited && <span className={`text-[10px] ${isOwn ? 'text-indigo-200/60' : 'text-gray-600'}`}>(edited)</span>}
+                  {wasEdited && <span className={`text-xs ${isOwn ? 'text-indigo-100/80' : 'text-gray-500'}`}>(edited)</span>}
                   {statusIndicator}
                 </>
               )
@@ -1087,7 +1088,7 @@ export default function ChannelPage() {
                       <div className={`flex items-baseline gap-2 mb-0.5 ${isOwn ? 'flex-row-reverse' : ''}`}>
                         {!isOwn && <span className="text-sm font-semibold text-white">{msg.user?.name ?? 'Unknown'}</span>}
                         <span className="text-xs text-gray-500">{formatTime(msg.createdAt)}</span>
-                        {msg.pinned && <span className="text-xs text-amber-500" title="Pinned">📌</span>}
+                        {msg.pinned && <span className="text-amber-500" title="Pinned"><PinIcon className="w-3.5 h-3.5" /></span>}
                       </div>
                     )}
 
@@ -1164,7 +1165,7 @@ export default function ChannelPage() {
               </svg>
               <span className="text-xs text-indigo-400 shrink-0">Replying to <strong>{replyingTo.user?.name ?? 'Unknown'}</strong></span>
               <span className="flex-1 truncate text-xs text-gray-500">{replyingTo.content.slice(0, 80)}</span>
-              <button type="button" onClick={() => setReplyingTo(null)} className="text-gray-500 hover:text-white shrink-0 text-lg leading-none" aria-label="Cancel reply">×</button>
+              <button type="button" onClick={() => setReplyingTo(null)} className="text-gray-500 hover:text-white shrink-0 p-1" aria-label="Cancel reply"><XIcon className="w-4 h-4" /></button>
             </div>
           )}
           <div className="px-4 pb-4 pt-2">
@@ -1487,7 +1488,7 @@ export default function ChannelPage() {
                   onClick={() => { void handlePin(actionSheetMessage.id); setActionSheetMessageId(null) }}
                   className="flex items-center gap-3 w-full px-5 py-3.5 text-sm text-gray-200 active:bg-gray-800"
                 >
-                  <span className="text-base">📌</span>
+                  <PinIcon className="w-4 h-4" />
                   {actionSheetMessage.pinned ? 'Unpin message' : 'Pin message'}
                 </button>
               )}
@@ -1527,7 +1528,7 @@ export default function ChannelPage() {
           >
             <div className="flex items-center justify-between px-5 py-4 border-b border-gray-800 flex-shrink-0">
               <div className="flex items-center gap-2">
-                <span className="text-amber-500">📌</span>
+                <span className="text-amber-500"><PinIcon className="w-4 h-4" /></span>
                 <h2 className="text-base font-semibold text-white">
                   Pinned Messages
                   <span className="ml-2 text-xs font-normal text-gray-500">{pinnedMessages.length}</span>

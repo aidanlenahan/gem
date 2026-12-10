@@ -327,25 +327,25 @@ export default function GroupsPage() {
 
           {/* Active groups */}
           {data.groups.filter((g: GroupSummary) => g.status !== 'pending').length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {data.groups.filter((g: GroupSummary) => g.status !== 'pending').map((g: GroupSummary) => (
                 <Link
                   key={g.id}
                   to={`/groups/${g.id}`}
                   onMouseEnter={() => prefetchGroup(g.id)}
-                  className="bg-gray-900 border border-gray-800 rounded-2xl p-5 hover:border-indigo-600 transition-colors group"
+                  className="flex items-start gap-3.5 bg-gray-900 border border-gray-800 rounded-xl p-4 hover:border-indigo-600 transition-colors group"
                 >
-                  <div className="w-12 h-12 rounded-xl bg-indigo-900 flex items-center justify-center text-xl font-bold mb-3">
+                  <div className="w-11 h-11 shrink-0 rounded-xl bg-indigo-900 flex items-center justify-center text-lg font-bold text-white" aria-hidden="true">
                     {g.name[0].toUpperCase()}
                   </div>
-                  <h3 className="font-semibold text-white group-hover:text-indigo-300">
-                    {g.name}
-                  </h3>
-                  {g.description && (
-                    <p className="text-gray-400 text-sm mt-1 line-clamp-2">{g.description}</p>
-                  )}
-                  <div className="flex items-center gap-3 mt-3 text-xs text-gray-500">
-                    <span>{g._count?.memberships ?? 0} members</span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-semibold text-white group-hover:text-indigo-300 truncate">
+                      {g.name}
+                    </h3>
+                    {g.description && (
+                      <p className="text-gray-400 text-sm mt-0.5 line-clamp-2">{g.description}</p>
+                    )}
+                    <p className="mt-1.5 text-xs text-gray-500">{g._count?.memberships ?? 0} members</p>
                   </div>
                 </Link>
               ))}

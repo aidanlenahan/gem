@@ -249,7 +249,7 @@ export default function NotificationsPage() {
                   <button
                     onClick={() => dismiss.mutate(n.id)}
                     aria-label="Delete notification"
-                    className="shrink-0 p-1 text-gray-600 hover:text-gray-300 opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="shrink-0 p-1 text-gray-600 hover:text-gray-300 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity"
                   >
                     <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />

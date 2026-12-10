@@ -6,9 +6,11 @@ interface PageToolbarProps {
   onReload?: () => void
   backTo?: string
   title?: string
+  /** Hide the back arrow when the page shows its own back link */
+  showBack?: boolean
 }
 
-const PageToolbar = memo(function PageToolbar({ onReload, backTo, title }: PageToolbarProps) {
+const PageToolbar = memo(function PageToolbar({ onReload, backTo, title, showBack = true }: PageToolbarProps) {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [spinning, setSpinning] = useState(false)
@@ -27,7 +29,7 @@ const PageToolbar = memo(function PageToolbar({ onReload, backTo, title }: PageT
 
   return (
     <div className="flex items-center gap-0.5 shrink-0">
-      <button
+      {showBack && <button
         type="button"
         onClick={() => backTo ? navigate(backTo) : navigate(-1)}
         title="Go back"
@@ -37,7 +39,7 @@ const PageToolbar = memo(function PageToolbar({ onReload, backTo, title }: PageT
         <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
         </svg>
-      </button>
+      </button>}
       <button
         type="button"
         onClick={handleReload}

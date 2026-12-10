@@ -66,9 +66,9 @@ function EventCard({ event, layout = 'grid' }: EventCardProps) {
         className="flex items-center gap-3 bg-gray-900 rounded-xl px-3 py-2.5 transition-colors group border border-gray-800 hover:border-indigo-600"
       >
         <div className="flex flex-col items-center justify-center w-10 shrink-0 text-center">
-          <span className="text-[10px] uppercase tracking-wider font-medium leading-none text-indigo-400">{month}</span>
+          <span className="text-[11px] uppercase tracking-wider font-medium leading-none text-indigo-400">{month}</span>
           <span className="text-lg font-bold text-white leading-tight">{day}</span>
-          <span className="text-[10px] text-gray-500 leading-none">{time}</span>
+          <span className="text-[11px] text-gray-400 leading-none">{time}</span>
         </div>
         <div className="w-px self-stretch bg-gray-800 shrink-0" />
         <div className="flex-1 min-w-0">

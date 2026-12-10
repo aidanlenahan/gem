@@ -59,7 +59,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg}', '**/*-latin-*.woff2'],
         additionalManifestEntries: [{ url: '/offline.html', revision: null }],
         // P4: API and WebSocket traffic must never be served from the cache.
         // Without this a second user on a shared device could see the prior

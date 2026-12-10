@@ -18,6 +18,9 @@
     "test:e2e:deps": "playwright install-deps chromium"
   },
   "dependencies": {
+    "@fontsource-variable/fraunces": "^5.3.1",
+    "@fontsource-variable/work-sans": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
     "@sentry/react": "^10.48.0",
     "@tanstack/react-query": "^5.96.1",
     "react": "^19.2.4",

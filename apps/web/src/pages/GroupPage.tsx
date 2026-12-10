@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { XIcon } from '../components/icons'
 import PageToolbar from '../components/PageToolbar'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
@@ -113,9 +114,9 @@ function AdminEventCard({ event, canDelete, layout }: { event: EventSummary; can
           ) : (
             <button aria-label="Delete"
               onClick={(e) => { e.preventDefault(); setConfirmDelete(true) }}
-              className="text-xs px-2 py-1 rounded-lg bg-gray-900/80 border border-gray-700 text-red-400 hover:bg-red-900/30 transition-colors opacity-0 group-hover:opacity-100"
+              className="text-xs px-2 py-1 rounded-lg bg-gray-900/80 border border-gray-700 text-red-400 hover:bg-red-900/30 transition-colors opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
             >
-              ✕
+              <XIcon className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
@@ -521,8 +522,14 @@ export default function GroupPage() {
         </div>
       )}
       {/* Group Header */}
-      <div className="mb-6 flex items-start justify-between gap-3">
-        <div>
+      <Link to="/groups" className="inline-flex items-center gap-1 mb-2 -ml-1 px-1 py-1 rounded-md text-sm text-gray-400 hover:text-gray-200 transition-colors">
+        <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+        </svg>
+        Groups
+      </Link>
+      <div className="mb-6 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+        <div className="min-w-0">
           <h2 className="text-2xl font-bold text-white">{group.name}</h2>
           {group.description && <p className="text-gray-400 mt-1">{group.description}</p>}
           <button
@@ -542,7 +549,7 @@ export default function GroupPage() {
               <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
               </svg>
-              <span className="hidden sm:inline">Stats</span>
+              <span>Stats</span>
             </Link>
           )}
           {isAdmin && (
@@ -555,10 +562,10 @@ export default function GroupPage() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
                 <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
               </svg>
-              <span className="hidden sm:inline">Manage</span>
+              <span>Manage</span>
             </Link>
           )}
-          <PageToolbar backTo="/groups" />
+          <PageToolbar showBack={false} />
         </div>
       </div>
 
@@ -1255,9 +1262,9 @@ export default function GroupPage() {
                   >
                     <img src={photo.url} alt={photo.filename} className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105" loading="lazy" />
                     <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors" />
-                    <div className="absolute bottom-0 inset-x-0 p-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <p className="text-white text-[10px] font-medium truncate leading-tight drop-shadow">{photo.event.title}</p>
-                      <p className="text-white/70 text-[10px] truncate leading-tight drop-shadow">{photo.uploader?.name ?? 'Unknown'}</p>
+                    <div className="absolute bottom-0 inset-x-0 p-1.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity">
+                      <p className="text-white text-[11px] font-medium truncate leading-tight drop-shadow">{photo.event.title}</p>
+                      <p className="text-white/70 text-[11px] truncate leading-tight drop-shadow">{photo.uploader?.name ?? 'Unknown'}</p>
                     </div>
                   </button>
                 ))}
@@ -1498,7 +1505,7 @@ export default function GroupPage() {
           <div className="bg-gray-900 rounded-2xl shadow-2xl w-full max-w-md p-6 border border-gray-700 space-y-5">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-white">Calendar Feed</h2>
-              <button aria-label="Close" type="button" onClick={() => setShowCalendarModal(false)} className="text-gray-500 hover:text-gray-300 text-sm">✕</button>
+              <button aria-label="Close" type="button" onClick={() => setShowCalendarModal(false)} className="p-1 text-gray-500 hover:text-gray-300"><XIcon className="w-5 h-5" /></button>
             </div>
 
             {/* Feed URL */}
