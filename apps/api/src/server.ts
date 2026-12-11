@@ -83,6 +83,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { Queue, Worker } from "bullmq";
 import { errorHandler } from "./lib/errors.js";
 import { validateRequest, schemas } from "./lib/validation.js";
+import { assertTagsInGroup } from "./lib/tags.js";
 import { requireAuth } from "./middleware/auth.js";
 import { makeCache } from "./lib/cache.js";
 import {
@@ -4052,6 +4053,7 @@ app.post("/events", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } }
   const body = await validateRequest(createEventBodySchema, request.body);
 
   await requireGroupMembership(prisma, currentUser.id, body.groupId);
+  await assertTagsInGroup(prisma, body.groupId, body.tagIds);
 
   const event = await prisma.event.create({
     data: {
@@ -4125,6 +4127,7 @@ app.patch("/events/:id", async (request, reply) => {
       code: "FORBIDDEN",
     });
   }
+  await assertTagsInGroup(prisma, access.event.groupId, body.tagIds);
 
   const event = await prisma.event.update({
     where: { id: params.id },
@@ -7830,6 +7833,7 @@ app.post("/groups/:groupId/event-templates", { config: { rateLimit: { max: 30, t
   if (!body.name?.trim()) return reply.status(400).send({ error: "Template name is required", code: "VALIDATION_ERROR" });
   if (!body.title?.trim()) return reply.status(400).send({ error: "Event title is required", code: "VALIDATION_ERROR" });
 
+  await assertTagsInGroup(prisma, groupId, body.tagIds);
   const existing = await prisma.eventTemplate.count({ where: { groupId } });
   if (existing >= MAX_TEMPLATES_PER_GROUP) {
     return reply.status(409).send({ error: `Groups can have at most ${MAX_TEMPLATES_PER_GROUP} templates. Delete one to add another.`, code: "TEMPLATE_LIMIT" });
@@ -7886,6 +7890,8 @@ app.patch("/event-templates/:templateId", async (request, reply) => {
     isPrivate?: boolean;
     tagIds?: string[];
   };
+
+  await assertTagsInGroup(prisma, existing.groupId, body.tagIds);
 
   const template = await prisma.eventTemplate.update({
     where: { id: templateId },
