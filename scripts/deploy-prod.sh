@@ -107,6 +107,11 @@ unset _db_url
 set -x
 
 # ── 9. Restart prod services ─────────────────────────────────────────────────
+# Files can change while the build runs; make sure what was built is still
+# exactly the commit before anything restarts.
+{ set +x; } 2>/dev/null
+preflight_clean_tree
+set -x
 log "Restarting prod API"
 sudo systemctl restart gem-api
 
