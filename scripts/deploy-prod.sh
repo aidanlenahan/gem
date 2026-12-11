@@ -13,6 +13,13 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 log() { echo "==> $*"; }
 
+# ── Preflight: refuse to deploy anything that is not a clean, checked commit ──
+cd "$SCRIPT_DIR/.."
+# shellcheck source=preflight.sh
+source "$SCRIPT_DIR/preflight.sh"
+preflight_clean_tree
+preflight_pushed
+
 # ── 1. Verify env file exists ────────────────────────────────────────────────
 if [[ ! -f "$PROD_ENV_FILE" ]]; then
   echo "ERROR: $PROD_ENV_FILE not found."
@@ -63,6 +70,9 @@ npm install
 # builds into its own dist-prod so a deploy never changes the other env's code.
 log "Generating Prisma client"
 (cd apps/api && npx prisma generate)
+
+# Typecheck and unit tests must pass before anything is built or restarted.
+preflight_checks
 
 # Keep the outgoing API build so scripts/rollback-prod.sh can restore it.
 if [[ -f apps/api/dist-prod/server.js ]]; then
@@ -125,7 +135,7 @@ log "Publishing web to Cloudflare Pages (project: $PAGES_PROJECT)"
 { set +x; } 2>/dev/null
 CLOUDFLARE_API_TOKEN="$(cat "$PAGES_TOKEN_FILE")" CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID" \
   npx wrangler pages deploy apps/web/dist-prod --project-name "$PAGES_PROJECT" --branch main \
-  --commit-hash "$(git rev-parse HEAD)" --commit-message "$(git log -1 --format=%s)" --commit-dirty=true
+  --commit-hash "$(git rev-parse HEAD)" --commit-message "$(git log -1 --format=%s)"
 set -x
 journalctl -u gem-api --since "30 seconds ago" --no-pager || true
 set -x

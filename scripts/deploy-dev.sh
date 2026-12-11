@@ -14,6 +14,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 log() { echo "==> $*"; }
 
+# ── Preflight: refuse to deploy anything that is not a clean, checked commit ──
+cd "$SCRIPT_DIR/.."
+# shellcheck source=preflight.sh
+source "$SCRIPT_DIR/preflight.sh"
+preflight_clean_tree
+
 # ── 1. Verify env file exists ────────────────────────────────────────────────
 if [[ ! -f "$DEV_ENV_FILE" ]]; then
   echo "ERROR: $DEV_ENV_FILE not found."
@@ -53,6 +59,9 @@ npm install
 # builds into its own dist-dev so a deploy never changes the other env's code.
 log "Generating Prisma client"
 (cd apps/api && npx prisma generate)
+
+# Typecheck and unit tests must pass before anything is built or restarted.
+preflight_checks
 
 log "Building API (dist-dev)"
 npm --workspace apps/api run build:dev
@@ -104,13 +113,25 @@ fi
 journalctl -u gem-api-dev --since "30 seconds ago" --no-pager || true
 set -x
 
+# The unit must run the build this script just made. On 2026-12-11 it was
+# found starting apps/api/dist (a stale manual build) while deploys wrote to
+# dist-dev, so staging silently ran old code. Fail if that ever happens again.
+_pid="$(systemctl show -p MainPID --value gem-api-dev)"
+_running="$(realpath "$(tr '\0' '\n' < "/proc/$_pid/cmdline" | sed -n 2p)")"
+if [[ "$_running" != "$(realpath apps/api/dist-dev)/server.js" ]]; then
+  echo "  gem-api-dev is running $_running, not the dist-dev build this deploy made."
+  echo "  Fix ExecStart in the gem-api-dev unit to /var/www/gem/apps/api/dist-dev/server.js."
+  exit 1
+fi
+log "gem-api-dev runs $_running"
+
 # Publish the staging web build to the Pages "staging" branch. Tracing is
 # paused so the token never reaches the emailed deploy log.
 log "Publishing web to Cloudflare Pages (branch: $PAGES_BRANCH)"
 { set +x; } 2>/dev/null
 CLOUDFLARE_API_TOKEN="$(cat "$PAGES_TOKEN_FILE")" CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID" \
   npx wrangler pages deploy apps/web/dist-dev --project-name "$PAGES_PROJECT" --branch "$PAGES_BRANCH" \
-  --commit-hash "$(git rev-parse HEAD)" --commit-message "$(git log -1 --format=%s)" --commit-dirty=true
+  --commit-hash "$(git rev-parse HEAD)" --commit-message "$(git log -1 --format=%s)"
 set -x
 
 log "Done — dev environment live at https://gem-dev.alenahan.net"
