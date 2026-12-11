@@ -29,12 +29,6 @@ type UpdateMeResponse = {
   }
 }
 
-type AvatarUploadUrlResponse = {
-  uploadUrl: string
-  publicUrl: string
-  objectKey: string
-}
-
 interface MutedUser {
   id: string
   name: string
@@ -124,53 +118,31 @@ export default function SettingsPage() {
     const file = e.target.files?.[0]
     if (!file) return
 
-    const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif']
+    // Must match POST /users/me/avatar on the API (JPEG, PNG or WebP, 2 MB).
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
     if (!allowedTypes.includes(file.type)) {
-      toast.error('Only image files are supported (JPEG, PNG, GIF, WebP, AVIF)')
+      toast.error('Only JPEG, PNG or WebP images are supported')
       if (fileInputRef.current) fileInputRef.current.value = ''
       return
     }
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Image must be under 5 MB')
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error('Image must be under 2 MB')
       if (fileInputRef.current) fileInputRef.current.value = ''
       return
     }
 
     setAvatarUploading(true)
     try {
-      // 1. Get presigned upload URL
-      const { uploadUrl, publicUrl } = await apiFetch<AvatarUploadUrlResponse>(
-        '/media/avatar-upload-url',
-        {
-          method: 'POST',
-          body: JSON.stringify({ filename: file.name, contentType: file.type }),
-        }
-      )
-
-      // 2. PUT directly to S3/MinIO
-      const s3Res = await fetch(uploadUrl, {
-        method: 'PUT',
-        body: file,
-        headers: { 'Content-Type': file.type },
+      const formData = new FormData()
+      formData.append('file', file)
+      const { avatarUrl } = await apiFetch<{ avatarUrl: string }>('/users/me/avatar', {
+        method: 'POST',
+        body: formData,
       })
-      if (!s3Res.ok) throw new Error('S3 upload failed')
-
-      // 3. Persist new URL on user record (also deletes old avatar from S3)
-      const data = await apiFetch<UpdateMeResponse>('/users/me', {
-        method: 'PATCH',
-        body: JSON.stringify({ avatarUrl: publicUrl }),
-      })
-      if (data.user) {
-        setUser({
-          ...data.user,
-          username: data.user.username ?? undefined,
-          avatarUrl: data.user.avatarUrl ?? undefined,
-          theme: data.user.theme ?? 'dark',
-        })
-      }
+      if (user) setUser({ ...user, avatarUrl })
       toast.success('Profile photo updated')
-    } catch {
-      toast.error('Failed to upload photo. Please try again.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to upload photo. Please try again.')
     } finally {
       setAvatarUploading(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -432,7 +404,7 @@ export default function SettingsPage() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/jpeg,image/png,image/gif,image/webp,image/avif"
+                accept="image/jpeg,image/png,image/webp"
                 className="hidden"
                 onChange={handleAvatarUpload}
               />
