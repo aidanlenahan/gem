@@ -84,6 +84,14 @@ import { Queue, Worker } from "bullmq";
 import { errorHandler } from "./lib/errors.js";
 import { validateRequest, schemas } from "./lib/validation.js";
 import { assertTagsInGroup } from "./lib/tags.js";
+import {
+  pollCreateBodySchema,
+  pollUpdateBodySchema,
+  pollVoteBodySchema,
+  templateCreateBodySchema,
+  templateUpdateBodySchema,
+  untaggedPreferenceBodySchema,
+} from "./lib/requestSchemas.js";
 import { requireAuth } from "./middleware/auth.js";
 import { makeCache } from "./lib/cache.js";
 import {
@@ -1708,7 +1716,9 @@ app.post(
   "/internal/client-error",
   { config: { rateLimit: { max: 10, timeWindow: "5 minutes" } } },
   async (request, reply) => {
-    const body = request.body as Record<string, unknown>;
+    // Deliberately tolerant (no schema): a crashing client should never get its
+    // report rejected. Every field is type-checked and length-capped below.
+    const body = (request.body ?? {}) as Record<string, unknown>;
 
     const message =
       typeof body.message === "string" && body.message
@@ -3191,7 +3201,7 @@ app.get("/notifications/preferences/groups/:groupId/untagged", async (request, r
 app.put("/notifications/preferences/groups/:groupId/untagged", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async (request, reply) => {
   const currentUser = await requireAuth(request, reply, prisma);
   const params = request.params as { groupId: string };
-  const body = request.body as { notifyUntaggedEvents: boolean };
+  const body = await validateRequest(untaggedPreferenceBodySchema, request.body);
 
   const membership = await prisma.membership.findUnique({
     where: { userId_groupId: { userId: currentUser.id, groupId: params.groupId } },
@@ -7619,29 +7629,20 @@ app.post("/groups/:groupId/polls", { config: { rateLimit: { max: 20, timeWindow:
   const { groupId } = request.params as { groupId: string };
   await requireGroupMembership(prisma, currentUser.id, groupId);
 
-  const body = request.body as {
-    question: string;
-    options: Array<{ title: string; dateTime?: string; description?: string; location?: string }>;
-  };
-
-  if (!body.question?.trim()) return reply.status(400).send({ error: "Question is required", code: "VALIDATION_ERROR" });
-  if (!body.options?.length || body.options.length > 5) return reply.status(400).send({ error: "1–5 options required", code: "VALIDATION_ERROR" });
-  for (const opt of body.options) {
-    if (!opt.title?.trim()) return reply.status(400).send({ error: "Each option needs a title", code: "VALIDATION_ERROR" });
-  }
+  const body = await validateRequest(pollCreateBodySchema, request.body);
 
   const poll = await prisma.poll.create({
     data: {
       groupId,
       createdById: currentUser.id,
-      question: body.question.trim().slice(0, 200),
+      question: body.question,
       options: {
         create: body.options.map((opt, i) => ({
           order: i + 1,
-          title: opt.title.trim().slice(0, 80),
+          title: opt.title,
           dateTime: opt.dateTime ? new Date(opt.dateTime) : null,
-          description: opt.description?.trim().slice(0, 200) || null,
-          location: opt.location?.trim().slice(0, 200) || null,
+          description: opt.description ?? null,
+          location: opt.location ?? null,
         })),
       },
     },
@@ -7679,32 +7680,23 @@ app.patch("/polls/:pollId", async (request, reply) => {
     return reply.status(403).send({ error: "Only the creator or an admin can edit this poll", code: "FORBIDDEN" });
   }
 
-  const body = request.body as {
-    question?: string;
-    options?: Array<{ id?: string; title: string; dateTime?: string; description?: string; location?: string; order: number }>;
-  };
-
-  if (body.options !== undefined) {
-    if (!body.options.length || body.options.length > 5) return reply.status(400).send({ error: "1–5 options required", code: "VALIDATION_ERROR" });
-    for (const opt of body.options) {
-      if (!opt.title?.trim()) return reply.status(400).send({ error: "Each option needs a title", code: "VALIDATION_ERROR" });
-    }
-  }
+  const body = await validateRequest(pollUpdateBodySchema, request.body);
+  const { question, options } = body;
 
   await prisma.$transaction(async (tx) => {
-    if (body.question !== undefined) {
-      await tx.poll.update({ where: { id: pollId }, data: { question: body.question!.trim().slice(0, 200) } });
+    if (question !== undefined) {
+      await tx.poll.update({ where: { id: pollId }, data: { question } });
     }
-    if (body.options !== undefined) {
+    if (options !== undefined) {
       await tx.pollOption.deleteMany({ where: { pollId } });
       await tx.pollOption.createMany({
-        data: body.options.map((opt, i) => ({
+        data: options.map((opt, i) => ({
           pollId,
           order: i + 1,
-          title: opt.title.trim().slice(0, 80),
+          title: opt.title,
           dateTime: opt.dateTime ? new Date(opt.dateTime) : null,
-          description: opt.description?.trim().slice(0, 200) || null,
-          location: opt.location?.trim().slice(0, 200) || null,
+          description: opt.description ?? null,
+          location: opt.location ?? null,
         })),
       });
     }
@@ -7736,11 +7728,7 @@ app.delete("/polls/:pollId", async (request, reply) => {
 app.post("/polls/:pollId/options/:optionId/vote", async (request, reply) => {
   const currentUser = await requireAuth(request, reply, prisma);
   const { pollId, optionId } = request.params as { pollId: string; optionId: string };
-  const body = request.body as { answer: string };
-
-  if (!["yes", "no", "maybe"].includes(body.answer)) {
-    return reply.status(400).send({ error: "answer must be yes, no, or maybe", code: "VALIDATION_ERROR" });
-  }
+  const body = await validateRequest(pollVoteBodySchema, request.body);
 
   const option = await prisma.pollOption.findUnique({ where: { id: optionId }, select: { pollId: true } });
   if (!option || option.pollId !== pollId) return reply.status(404).send({ error: "Option not found", code: "NOT_FOUND" });
@@ -7819,19 +7807,7 @@ app.post("/groups/:groupId/event-templates", { config: { rateLimit: { max: 30, t
   const { groupId } = request.params as { groupId: string };
   await requireGroupMembership(prisma, currentUser.id, groupId);
 
-  const body = request.body as {
-    name: string;
-    title: string;
-    details?: string;
-    durationMinutes?: number;
-    location?: string;
-    maxAttendees?: number;
-    isPrivate?: boolean;
-    tagIds?: string[];
-  };
-
-  if (!body.name?.trim()) return reply.status(400).send({ error: "Template name is required", code: "VALIDATION_ERROR" });
-  if (!body.title?.trim()) return reply.status(400).send({ error: "Event title is required", code: "VALIDATION_ERROR" });
+  const body = await validateRequest(templateCreateBodySchema, request.body);
 
   await assertTagsInGroup(prisma, groupId, body.tagIds);
   const existing = await prisma.eventTemplate.count({ where: { groupId } });
@@ -7843,11 +7819,11 @@ app.post("/groups/:groupId/event-templates", { config: { rateLimit: { max: 30, t
     data: {
       groupId,
       createdById: currentUser.id,
-      name: body.name.trim().slice(0, 80),
-      title: body.title.trim().slice(0, 100),
-      details: body.details?.trim() || null,
+      name: body.name,
+      title: body.title,
+      details: body.details ?? null,
       durationMinutes: body.durationMinutes ?? null,
-      location: body.location?.trim() || null,
+      location: body.location ?? null,
       maxAttendees: body.maxAttendees ?? null,
       isPrivate: body.isPrivate ?? false,
       tags: body.tagIds?.length ? { connect: body.tagIds.map((id) => ({ id })) } : undefined,
@@ -7880,27 +7856,18 @@ app.patch("/event-templates/:templateId", async (request, reply) => {
     return reply.status(403).send({ error: "Only the creator or an admin can edit this template", code: "FORBIDDEN" });
   }
 
-  const body = request.body as {
-    name?: string;
-    title?: string;
-    details?: string | null;
-    durationMinutes?: number | null;
-    location?: string | null;
-    maxAttendees?: number | null;
-    isPrivate?: boolean;
-    tagIds?: string[];
-  };
+  const body = await validateRequest(templateUpdateBodySchema, request.body);
 
   await assertTagsInGroup(prisma, existing.groupId, body.tagIds);
 
   const template = await prisma.eventTemplate.update({
     where: { id: templateId },
     data: {
-      ...(body.name !== undefined && { name: body.name.trim().slice(0, 80) }),
-      ...(body.title !== undefined && { title: body.title.trim().slice(0, 100) }),
-      ...(body.details !== undefined && { details: body.details?.trim() || null }),
+      ...(body.name !== undefined && { name: body.name }),
+      ...(body.title !== undefined && { title: body.title }),
+      ...(body.details !== undefined && { details: body.details }),
       ...(body.durationMinutes !== undefined && { durationMinutes: body.durationMinutes }),
-      ...(body.location !== undefined && { location: body.location?.trim() || null }),
+      ...(body.location !== undefined && { location: body.location }),
       ...(body.maxAttendees !== undefined && { maxAttendees: body.maxAttendees }),
       ...(body.isPrivate !== undefined && { isPrivate: body.isPrivate }),
       ...(body.tagIds !== undefined && {
