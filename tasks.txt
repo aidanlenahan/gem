@@ -300,6 +300,26 @@ Ideas not yet scheduled for a release. No priority order.
 === COMPLETED ===
 ========================================================
 
+[x] Engineering audit fixes (2026-12-11 audit: gstack / pstack / Pocock / LLM-wiki lenses) —
+    - Cross-group tag attach fixed: event create/update and template create/update now check tags belong to
+      the group (assertTagsInGroup). Reproduced on staging before, 400 INVALID_TAGS after; regression test.
+    - Settings avatar upload used the removed presigned route (always failed); now POST /users/me/avatar,
+      types and size match the API (JPEG/PNG/WebP, 2 MB).
+    - Staging ran a stale build: gem-api-dev started apps/api/dist, deploys built dist-dev. dist now links
+      to dist-dev and deploy-dev.sh fails if the running file isn't the new build.
+    - Deploy gates (scripts/preflight.sh): refuse uncommitted changes, prod refuses commits not on
+      origin/main, typecheck + unit tests run before building. Overrides: GEM_ALLOW_DIRTY / GEM_ALLOW_UNPUSHED
+      / GEM_SKIP_CHECKS.
+    - apps/web typecheck checked nothing (empty root tsconfig); now checks app + node configs, incremental.
+    - Integration tests: no defaults to prod, refuse prod URLs/DBs, read the auth cookie, chat test moved to
+      channels, stale assertions fixed; 15/15 pass. New CI job runs them against throwaway Postgres + Redis.
+    - Hand-checked routes moved to Zod (polls, poll votes, event templates, untagged pref) in
+      lib/requestSchemas.ts with unit tests.
+    - CLAUDE.md and notes.md corrected (media is local disk, tags to v1.0, prod/staging, engineering rules).
+    DONE 2026-12-11. Files: apps/api/src/lib/{tags,requestSchemas}.ts, apps/api/src/server.ts,
+    apps/api/src/__tests__/*, apps/web/src/pages/SettingsPage.tsx, apps/web/package.json,
+    scripts/{preflight,deploy-prod,deploy-dev}.sh, .github/workflows/security.yml.
+
 [x] Prod readiness — prod database renamed gem_dev → gem_prod with its own non-superuser role (staging gets
     gem_staging_app); web app moved off `vite preview` to Cloudflare Pages (prod on main, staging branch behind
     Access); deploy scripts publish to Pages and keep 5 API builds; rollback-prod.sh for web/API; Sentry
