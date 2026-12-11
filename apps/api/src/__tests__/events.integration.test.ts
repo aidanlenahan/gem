@@ -1,10 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { Client } from "pg";
+import { API_BASE, DB_URL, readDevToken } from "./integrationEnv.js";
 
-const API_BASE = process.env.API_BASE_URL || "http://localhost:4000";
-const DB_URL =
-  process.env.DATABASE_URL ||
-  "postgresql://gem:gem@localhost:5432/gem_dev";
 
 let ownerToken = "";
 let memberToken = "";
@@ -23,7 +20,7 @@ async function getDevToken(email: string): Promise<{ token: string; user: any }>
     throw new Error(`Failed to get dev token: ${response.status} ${body}`);
   }
 
-  return response.json() as Promise<{ token: string; user: any }>;
+  return readDevToken(response);
 }
 
 describe("Events integration", () => {
@@ -58,8 +55,8 @@ describe("Events integration", () => {
     });
 
     expect(response.status).toBe(200);
-    const data = (await response.json()) as { token: string; user: any };
-    expect(data.token).toBeDefined();
+    const data = await readDevToken(response);
+    expect(data.token).toBeTruthy();
     expect(data.user.email).toBe("owner@gem.dev");
   });
 

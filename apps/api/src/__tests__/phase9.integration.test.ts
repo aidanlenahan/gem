@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { io, Socket } from "socket.io-client";
 import { Client } from "pg";
+import { API_BASE, DB_URL, readDevToken } from "./integrationEnv.js";
 
 type TokenResponse = {
   token: string;
@@ -41,10 +42,6 @@ type MessagePayload = {
   };
 };
 
-const API_BASE = process.env.API_BASE_URL || "http://localhost:4000";
-const DB_URL =
-  process.env.DATABASE_URL ||
-  "postgresql://gem:gem@localhost:5432/gem_dev";
 
 let ownerToken = "";
 let memberToken = "";
@@ -65,7 +62,7 @@ async function getDevToken(email: string) {
     throw new Error(`Token request failed: ${response.status} ${await response.text()}`);
   }
 
-  return (await response.json()) as TokenResponse;
+  return (await readDevToken(response)) as TokenResponse;
 }
 
 async function fetchJson<T>(
@@ -165,7 +162,7 @@ describe("Phase 9 API integration and smoke coverage", () => {
           JOIN "User" admin_user ON admin_user.email = 'admin@gem.dev'
           JOIN "User" member_user ON member_user.email = 'member@gem.dev'
           JOIN "Tag" t ON t."groupId" = g.id
-          WHERE g.name = 'Demo Gem'
+          WHERE g.name = 'Demo GEM'
           ORDER BY t.name ASC
           LIMIT 1
         `
@@ -297,22 +294,33 @@ describe("Phase 9 API integration and smoke coverage", () => {
     expect(attendance.counts.maybe).toBeGreaterThanOrEqual(1);
     expect(attendance.attendees.some((entry) => entry.userId === memberUserId)).toBe(true);
 
+    // Chat lives in group channels (event chat was removed in v0.7).
+    const { channel } = await fetchJson<{ channel: { id: string } }>(
+      `/groups/${groupId}/channels`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${ownerToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ name: `smoke-${uniqueSuffix}` }),
+      },
+      201
+    );
+
     const socket = await connectSocket(memberToken);
     try {
-      const joinedEvent = onceEvent<{ eventId: string }>(socket, "joined:event");
-      socket.emit("join:event", eventId);
-      await expect(joinedEvent).resolves.toEqual({ eventId });
+      const joined = onceEvent<{ channelId: string }>(socket, "joined:channel");
+      socket.emit("join:channel", { channelId: channel.id, groupId });
+      await expect(joined).resolves.toEqual({ channelId: channel.id });
 
-      const nextMessage = onceEvent<MessagePayload>(socket, "message:new");
-      socket.emit("message:send", {
-        eventId,
+      const nextMessage = onceEvent<MessagePayload & { userId: string }>(socket, "channel:message:new");
+      socket.emit("channel:message:send", {
+        channelId: channel.id,
         content: `Smoke chat payload ${uniqueSuffix}`,
       });
 
       const message = await nextMessage;
       createdMessageId = message.id;
       expect(message.content).toContain(`Smoke chat payload ${uniqueSuffix}`);
-      expect(message.user.email).toBe("member@gem.dev");
+      expect(message.userId).toBe(memberUserId);
     } finally {
       socket.disconnect();
     }
@@ -321,7 +329,7 @@ describe("Phase 9 API integration and smoke coverage", () => {
       messages: Array<{ id: string; content: string; pinned: boolean }>;
       hasMore: boolean;
     }>(
-      `/events/${eventId}/messages`,
+      `/groups/${groupId}/channels/${channel.id}/messages`,
       { headers: { Authorization: `Bearer ${ownerToken}` } }
     );
     expect(messages.messages.some((message) => message.id === createdMessageId)).toBe(true);
@@ -329,9 +337,9 @@ describe("Phase 9 API integration and smoke coverage", () => {
     const pinned = await fetchJson<{
       message: { id: string; pinned: boolean };
     }>(
-      `/events/${eventId}/messages/${createdMessageId}/pin`,
+      `/groups/${groupId}/channels/${channel.id}/messages/${createdMessageId}/pin`,
       {
-        method: "PATCH",
+        method: "POST",
         headers: { Authorization: `Bearer ${ownerToken}` },
       }
     );
@@ -349,12 +357,22 @@ describe("Phase 9 API integration and smoke coverage", () => {
         body: JSON.stringify({
           title: `Phase 9 Smoke Event ${uniqueSuffix} Updated`,
           details: "Updated by integration test",
-          rating: 8,
           tagIds: [tagId],
         }),
       }
     );
     expect(updatedEvent.event.title).toContain("Updated");
+
+    // Ratings have their own route (1–5 stars).
+    const rated = await fetchJson<{ rating: { value: number } }>(
+      `/events/${eventId}/ratings`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${memberToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ value: 4 }),
+      }
+    );
+    expect(rated.rating.value).toBe(4);
 
     const deleteResponse = await fetch(`${API_BASE}/events/${eventId}`, {
       method: "DELETE",

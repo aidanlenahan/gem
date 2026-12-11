@@ -1,10 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { Client } from "pg";
+import { API_BASE, DB_URL, readDevToken } from "./integrationEnv.js";
 
-const API_BASE = process.env.API_BASE_URL || "http://localhost:4000";
-const DB_URL =
-  process.env.DATABASE_URL ||
-  "postgresql://gem:gem@localhost:5432/gem_dev";
 
 let token = "";
 let groupId = "";
@@ -22,8 +19,7 @@ async function getDevToken(email: string): Promise<string> {
     throw new Error(`Failed to get dev token: ${response.status} ${body}`);
   }
 
-  const data = (await response.json()) as { token: string };
-  return data.token;
+  return (await readDevToken(response)).token;
 }
 
 describe("Notifications integration", () => {

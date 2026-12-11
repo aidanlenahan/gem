@@ -1,15 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { Client } from "pg";
+import { API_BASE, DB_URL, readDevToken } from "./integrationEnv.js";
 
 type IdRow = {
   event_id: string;
   group_id: string;
 };
 
-const API_BASE = process.env.API_BASE_URL || "http://localhost:4000";
-const DB_URL =
-  process.env.DATABASE_URL ||
-  "postgresql://gem:gem@localhost:5432/gem_dev";
 
 let token = "";
 let eventId = "";
@@ -27,8 +24,7 @@ async function getDevToken(email: string) {
     throw new Error(`Failed to get dev token: ${response.status} ${body}`);
   }
 
-  const data = (await response.json()) as { token: string };
-  return data.token;
+  return (await readDevToken(response)).token;
 }
 
 describe("Phase 8 calendar integration", () => {
@@ -64,7 +60,8 @@ describe("Phase 8 calendar integration", () => {
     const body = await response.text();
     expect(body).toContain("BEGIN:VCALENDAR");
     expect(body).toContain("BEGIN:VEVENT");
-    expect(body).toContain(`UID:${eventId}@gem.dev`);
+    // UID domain comes from WEB_BASE_URL; only the event id part is stable.
+    expect(body).toMatch(new RegExp(`UID:${eventId}@[\\w.-]+`));
   });
 
   it("serves Google Calendar deep-link payload", async () => {
@@ -92,7 +89,10 @@ describe("Phase 8 calendar integration", () => {
   it("serves group ICS feed and exposes sync headers after webhook", async () => {
     const webhookResponse = await fetch(`${API_BASE}/calendar/sync/webhook`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-calendar-webhook-secret": process.env.CALENDAR_WEBHOOK_SECRET ?? "",
+      },
       body: JSON.stringify({
         groupId,
         eventId,

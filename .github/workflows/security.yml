@@ -30,6 +30,69 @@ jobs:
         run: npm run build:api && npm run build:web
 
   # -----------------------------------------------------------------------
+  # Integration tests — a real API against throwaway Postgres + Redis.
+  # Same steps as a local run; the tests refuse prod URLs and databases.
+  # -----------------------------------------------------------------------
+  integration:
+    name: Integration Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: gem
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: gem_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U gem -d gem_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      NODE_ENV: test
+      PORT: '4100'
+      API_HOST: 127.0.0.1
+      API_BASE_URL: http://127.0.0.1:4100
+      DATABASE_URL: postgresql://gem:ci@127.0.0.1:5432/gem_ci
+      REDIS_URL: redis://127.0.0.1:6379
+      AUTH_SECRET: ci-only-secret-0123456789abcdefghijklmnop
+      CALENDAR_WEBHOOK_SECRET: ci-only-webhook-secret
+      WEB_BASE_URL: http://localhost:5173
+      UPLOAD_DIR: /tmp/gem-uploads
+      DEV_TOKEN_RATE_LIMIT_MAX: '1000'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - name: Prisma client, migrations, seed
+        working-directory: apps/api
+        run: |
+          npx prisma generate
+          npx prisma migrate deploy
+          npx tsx src/scripts/seed.ts
+      - name: Build and start API
+        run: |
+          npm --workspace apps/api run build
+          mkdir -p "$UPLOAD_DIR" apps/api/dist/generated
+          cp -r apps/api/src/generated/prisma apps/api/dist/generated/
+          nohup node apps/api/dist/server.js > /tmp/api.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:4100/health >/dev/null && exit 0; sleep 2; done
+          echo "API did not become healthy"; cat /tmp/api.log; exit 1
+      - name: Integration tests
+        run: npm --workspace apps/api run test:integration -- --testTimeout=30000
+      - name: API log on failure
+        if: failure()
+        run: tail -n 200 /tmp/api.log
+
+  # -----------------------------------------------------------------------
   # P3: npm audit — blocks merges on high/critical CVEs in dependencies
   # -----------------------------------------------------------------------
   audit:
@@ -99,8 +162,8 @@ jobs:
   notify_success:
     name: Success Notification
     runs-on: ubuntu-latest
-    needs: [checks, audit, secrets, sast]
-    if: ${{ needs.checks.result == 'success' && needs.audit.result == 'success' && needs.secrets.result == 'success' && needs.sast.result == 'success' }}
+    needs: [checks, integration, audit, secrets, sast]
+    if: ${{ needs.checks.result == 'success' && needs.integration.result == 'success' && needs.audit.result == 'success' && needs.secrets.result == 'success' && needs.sast.result == 'success' }}
     steps:
       - name: Send success email
         env:
@@ -167,7 +230,7 @@ jobs:
   notify:
     name: Failure Notification
     runs-on: ubuntu-latest
-    needs: [checks, audit, secrets, sast]
+    needs: [checks, integration, audit, secrets, sast]
     if: failure()
     steps:
       - name: Build failure summary
@@ -176,6 +239,9 @@ jobs:
           FAILED=""
           if [ "${{ needs.checks.result }}" = "failure" ]; then
             FAILED="${FAILED}\n  • Build checks — typecheck, lint, unit tests or build failed"
+          fi
+          if [ "${{ needs.integration.result }}" = "failure" ]; then
+            FAILED="${FAILED}\n  • Integration tests failed"
           fi
           if [ "${{ needs.audit.result }}" = "failure" ]; then
             FAILED="${FAILED}\n  • Dependency Audit — high/critical CVE found in npm packages"
