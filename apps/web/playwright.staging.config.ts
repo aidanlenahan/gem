@@ -1,0 +1,19 @@
+import { defineConfig, devices } from '@playwright/test'
+
+// Smoke tests against staging (see e2e/staging/fixtures.ts). Run after
+// scripts/deploy-dev.sh: npm --workspace apps/web run test:e2e:staging
+export default defineConfig({
+  testDir: './e2e/staging',
+  timeout: 45_000,
+  workers: 1, // each test holds one of staging's 5 demo slots
+  retries: 1,
+  reporter: [['list']],
+  use: {
+    serviceWorkers: 'block',
+    trace: 'retain-on-failure',
+  },
+  projects: [
+    { name: 'mobile', use: { ...devices['Pixel 7'] } },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
+  ],
+})
