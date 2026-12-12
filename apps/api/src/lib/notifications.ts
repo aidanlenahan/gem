@@ -1,5 +1,5 @@
 import webpush from "web-push";
-import { escapeHtml } from "./mailer.js";
+import { escapeHtml } from "./html.js";
 
 export type StoredPushSubscription = {
   endpoint: string;
