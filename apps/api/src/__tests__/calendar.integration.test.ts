@@ -2,11 +2,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { Client } from "pg";
 import { API_BASE, DB_URL, readDevToken } from "./integrationEnv.js";
 
-type IdRow = {
-  event_id: string;
-  group_id: string;
-};
-
 
 let token = "";
 let eventId = "";
@@ -31,22 +26,29 @@ describe("Phase 8 calendar integration", () => {
   beforeAll(async () => {
     token = await getDevToken("owner@gem.dev");
 
+    // Own event, so this file doesn't depend on another test file running first.
     const client = new Client({ connectionString: DB_URL });
     await client.connect();
     try {
-      const result = await client.query<IdRow>(
-        'SELECT e.id as event_id, e."groupId" as group_id FROM "Event" e ORDER BY e."createdAt" DESC LIMIT 1'
-      );
-
-      if (result.rows.length === 0) {
-        throw new Error("No events found in database for calendar tests");
-      }
-
-      eventId = result.rows[0].event_id;
-      groupId = result.rows[0].group_id;
+      const result = await client.query<{ id: string }>(`SELECT id FROM "Group" WHERE name = 'Demo GEM' LIMIT 1`);
+      if (result.rows.length === 0) throw new Error("Seeded group 'Demo GEM' not found");
+      groupId = result.rows[0].id;
     } finally {
       await client.end();
     }
+
+    const created = await fetch(`${API_BASE}/events`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        groupId,
+        title: "Calendar Test Event",
+        dateTime: new Date(Date.now() + 2 * 86400000).toISOString(),
+        location: "Test Location",
+      }),
+    });
+    if (created.status !== 201) throw new Error(`Could not create event: ${created.status} ${await created.text()}`);
+    eventId = (await created.json()).event.id;
   });
 
   it("serves single-event ICS export", async () => {

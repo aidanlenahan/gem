@@ -18,6 +18,7 @@ RUN_ID="ci_$(date +%s)_$$"
 DB="gem_${RUN_ID}"
 ROLE="gem_${RUN_ID}"
 PASS="$(openssl rand -hex 24)"
+export CALENDAR_WEBHOOK_SECRET="local-webhook-$(openssl rand -hex 12)" # API and tests share it
 TMP="$(mktemp -d)"
 API_PID=""
 
@@ -56,7 +57,7 @@ echo "==> Start API on :$PORT"
 mkdir -p "$TMP/uploads"
 env -i PATH="$PATH" HOME="$HOME" NODE_ENV=test PORT="$PORT" API_HOST=127.0.0.1 \
   DATABASE_URL="$DATABASE_URL" REDIS_URL="redis://127.0.0.1:6379/$REDIS_DB" \
-  AUTH_SECRET="local-integration-$(openssl rand -hex 16)" CALENDAR_WEBHOOK_SECRET=ci-only-webhook-secret \
+  AUTH_SECRET="local-integration-$(openssl rand -hex 16)" CALENDAR_WEBHOOK_SECRET="$CALENDAR_WEBHOOK_SECRET" \
   WEB_BASE_URL=http://localhost:5173 API_BASE_URL="http://127.0.0.1:$PORT" UPLOAD_DIR="$TMP/uploads" \
   DEV_TOKEN_RATE_LIMIT_MAX=1000 \
   node apps/api/dist-ci/server.js > "$TMP/api.log" 2>&1 &
