@@ -84,6 +84,7 @@ import { Queue, Worker } from "bullmq";
 import { errorHandler } from "./lib/errors.js";
 import { validateRequest, schemas } from "./lib/validation.js";
 import { assertTagsInGroup } from "./lib/tags.js";
+import { rateLimitKey, rateLimitMax } from "./lib/rateLimit.js";
 import {
   templateCreateBodySchema,
   templateUpdateBodySchema,
@@ -1648,10 +1649,10 @@ function clearRefreshCookie(reply: FastifyReply) {
 
 await app.register(rateLimit, {
   global: true,
-  max: 120,
+  max: rateLimitMax,
   timeWindow: "1 minute",
   redis,
-  keyGenerator: (request) => request.ip,
+  keyGenerator: rateLimitKey,
 });
 
 await app.register(multipart, {
