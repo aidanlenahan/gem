@@ -6,25 +6,14 @@ set -euo pipefail
 log() { echo "==> $*"; }
 
 # ── 1. Install systemd services ──────────────────────────────────────────────
-log "Installing dev systemd services..."
+# The staging web app is served by Cloudflare Pages (branch "staging"); only
+# the API runs here.
+log "Installing the staging API service..."
 sudo cp /var/www/gem/infra/systemd/gem-api.dev.service /etc/systemd/system/gem-api-dev.service
-sudo cp /var/www/gem/infra/systemd/gem-web.dev.service /etc/systemd/system/gem-web-dev.service
 sudo systemctl daemon-reload
-log "Services registered: gem-api-dev, gem-web-dev"
+log "Service registered: gem-api-dev"
 
-# ── 2. Create MinIO bucket for dev media ────────────────────────────────────
-log "Creating MinIO bucket gem-media-dev..."
-# Uses the mc (MinIO client) alias 'local' — configure it first if needed:
-#   mc alias set local http://127.0.0.1:9000 <access-key> <secret-key>
-if command -v mc &>/dev/null; then
-  mc mb --ignore-existing local/gem-media-dev
-  log "Bucket created."
-else
-  log "mc not found — create the bucket manually in the MinIO console (http://127.0.0.1:9001)"
-  log "Bucket name: gem-media-dev"
-fi
-
-# ── 3. Run initial migrations on gem_staging ─────────────────────────────────
+# ── 2. Run initial migrations on gem_staging ─────────────────────────────────
 log "Running initial migrations on gem_staging..."
 cd /var/www/gem/apps/api
 DATABASE_URL="$(grep -E '^DATABASE_URL=' /etc/gem/gem-api-dev.env | cut -d= -f2-)" \
@@ -36,4 +25,4 @@ log "Setup complete! Next steps:"
 log "  1. Add gem-dev.alenahan.net and api-gem-dev.alenahan.net to your"
 log "     Cloudflare tunnel config (see infra/cloudflared/gem-dev.config.example.yml)"
 log "  2. Run: ./scripts/deploy-dev.sh"
-log "  3. To stop dev when done: sudo systemctl stop gem-api-dev gem-web-dev"
+log "  3. To stop staging when done: sudo systemctl stop gem-api-dev"
