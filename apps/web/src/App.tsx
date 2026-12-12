@@ -4,6 +4,7 @@ import { useEffect, lazy, Suspense, type ComponentType } from 'react'
 import { useAuthStore } from './stores/authStore'
 import { ApiError, apiFetch } from './lib/api'
 import { useThemeApplier } from './hooks/useTheme'
+import RootRedirect from './components/RootRedirect'
 import Layout from './components/Layout'
 import MarketingLayout from './components/MarketingLayout'
 import Seo from './components/Seo'
@@ -119,12 +120,6 @@ function RedirectIfAuthed({ children }: { children: React.ReactNode }) {
   return isLoggedIn ? <Navigate to={target} replace /> : <>{children}</>
 }
 
-function RootRedirect() {
-  const isLoggedIn = useAuthStore((s) => s.user !== null)
-  const hydrated = useAuthStore((s) => s.hydrated)
-  if (!hydrated) return null
-  return <Navigate to={isLoggedIn ? '/groups' : '/home'} replace />
-}
 
 export default function App() {
   useThemeApplier()
