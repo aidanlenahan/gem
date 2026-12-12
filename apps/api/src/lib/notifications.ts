@@ -1,4 +1,10 @@
-import webpush from "web-push";
+import * as webPushModule from "web-push";
+
+// web-push 3 is CommonJS (functions on the default export); 4 is ESM with
+// named exports and no default. Accept either so the upgrade is a lockfile bump.
+type WebPush = Pick<typeof import("web-push"), "setVapidDetails" | "sendNotification">;
+const webpush: WebPush =
+  (webPushModule as unknown as { default?: WebPush }).default ?? (webPushModule as unknown as WebPush);
 import { escapeHtml } from "./html.js";
 
 export type StoredPushSubscription = {
