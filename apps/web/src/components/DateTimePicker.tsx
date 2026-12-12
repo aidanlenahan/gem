@@ -6,6 +6,8 @@ interface Props {
   required?: boolean
   disabled?: boolean
   className?: string
+  /** Accessible name for the group, e.g. "Start" → "Start date", "Start hour" */
+  label?: string
 }
 
 const MINUTES = ['00', '15', '30', '45']
@@ -21,7 +23,7 @@ function formatHour(h: number) {
   return `${display}:00 ${period}`
 }
 
-export default function DateTimePicker({ value, onChange, required, disabled, className }: Props) {
+export default function DateTimePicker({ value, onChange, required, disabled, className, label = 'Event' }: Props) {
   const { datePart, hour, minute } = useMemo(() => {
     if (!value || !value.includes('T')) return { datePart: '', hour: 9, minute: 0 }
     const [d, t] = value.split('T')
@@ -46,9 +48,10 @@ export default function DateTimePicker({ value, onChange, required, disabled, cl
     'bg-gray-800 border border-gray-700 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-50'
 
   return (
-    <div className={`flex gap-2 ${className ?? ''}`}>
+    <div role="group" aria-label={`${label} date and time`} className={`flex gap-2 ${className ?? ''}`}>
       <input
         type="date"
+        aria-label={`${label} date`}
         required={required}
         disabled={disabled}
         value={datePart}
@@ -56,6 +59,7 @@ export default function DateTimePicker({ value, onChange, required, disabled, cl
         className={`${inputClass} flex-1 min-w-0 px-3 py-3 text-sm`}
       />
       <select
+        aria-label={`${label} hour`}
         disabled={disabled}
         value={hour}
         onChange={(e) => emit(datePart, Number(e.target.value), minute)}
@@ -68,6 +72,7 @@ export default function DateTimePicker({ value, onChange, required, disabled, cl
         ))}
       </select>
       <select
+        aria-label={`${label} minute`}
         disabled={disabled}
         value={minute}
         onChange={(e) => emit(datePart, hour, Number(e.target.value))}

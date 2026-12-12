@@ -101,10 +101,11 @@ export default function CreatePollPage() {
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Question */}
         <div>
-          <label className="block text-sm text-gray-400 mb-1">
+          <label htmlFor="poll-question" className="block text-sm text-gray-400 mb-1">
             Question <span className="text-gray-600">*</span>
           </label>
           <input
+            id="poll-question"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             required
@@ -129,6 +130,7 @@ export default function CreatePollPage() {
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-semibold text-indigo-400 w-5 shrink-0">#{i + 1}</span>
                   <input
+                    aria-label={`Option ${i + 1} title`}
                     value={opt.title}
                     onChange={(e) => setOption(i, 'title', e.target.value)}
                     required
@@ -154,6 +156,7 @@ export default function CreatePollPage() {
                   <div>
                     <label className="block text-xs text-gray-500 mb-1">Date / Time</label>
                     <DateTimePicker
+                      label={`Option ${i + 1}`}
                       value={opt.dateTime}
                       onChange={(v) => setOption(i, 'dateTime', v)}
                       disabled={isPending}
@@ -162,6 +165,7 @@ export default function CreatePollPage() {
                   <div>
                     <label className="block text-xs text-gray-500 mb-1">Location</label>
                     <input
+                      aria-label={`Option ${i + 1} location`}
                       value={opt.location}
                       onChange={(e) => setOption(i, 'location', e.target.value)}
                       maxLength={MAX_LOC_LEN}
@@ -174,6 +178,7 @@ export default function CreatePollPage() {
                 <div className="pl-7">
                   <label className="block text-xs text-gray-500 mb-1">Description</label>
                   <input
+                    aria-label={`Option ${i + 1} description`}
                     value={opt.description}
                     onChange={(e) => setOption(i, 'description', e.target.value)}
                     maxLength={MAX_DESC_LEN}

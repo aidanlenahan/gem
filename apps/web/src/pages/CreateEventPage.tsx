@@ -202,8 +202,9 @@ export default function CreateEventPage() {
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-sm text-gray-400 mb-1">Title *</label>
+          <label htmlFor="event-title" className="block text-sm text-gray-400 mb-1">Title *</label>
           <input
+            id="event-title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             required
@@ -214,8 +215,9 @@ export default function CreateEventPage() {
         </div>
 
         <div>
-          <label className="block text-sm text-gray-400 mb-1">Details</label>
+          <label htmlFor="event-details" className="block text-sm text-gray-400 mb-1">Details</label>
           <textarea
+            id="event-details"
             value={details}
             onChange={(e) => setDetails(e.target.value)}
             rows={4}
@@ -228,6 +230,7 @@ export default function CreateEventPage() {
           <div>
             <label className="block text-sm text-gray-400 mb-1">Start Date/Time *</label>
             <DateTimePicker
+              label="Start"
               value={dateTime}
               onChange={setDateTime}
               required
@@ -245,8 +248,9 @@ export default function CreateEventPage() {
         </div>
 
         <div>
-          <label className="block text-sm text-gray-400 mb-1">Location</label>
+          <label htmlFor="event-location" className="block text-sm text-gray-400 mb-1">Location</label>
           <input
+            id="event-location"
             ref={locationInputRef}
             value={location}
             onChange={(e) => setLocation(e.target.value)}
@@ -257,8 +261,9 @@ export default function CreateEventPage() {
         </div>
 
         <div>
-          <label className="block text-sm text-gray-400 mb-1">Max Attendees</label>
+          <label htmlFor="event-max-attendees" className="block text-sm text-gray-400 mb-1">Max Attendees</label>
           <input
+            id="event-max-attendees"
             type="number"
             value={maxAttendees}
             onChange={(e) => setMaxAttendees(e.target.value)}
