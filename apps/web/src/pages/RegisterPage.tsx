@@ -141,8 +141,9 @@ export default function RegisterPage() {
           {/* Name row */}
           <div className="flex gap-3">
             <div className="flex-1">
-              <label className="block text-xs font-medium text-gray-400 mb-1">First Name</label>
+              <label htmlFor="register-first-name" className="block text-xs font-medium text-gray-400 mb-1">First Name</label>
               <input
+                id="register-first-name"
                 type="text"
                 value={firstName}
                 onChange={(e) => setFirstName(e.target.value.slice(0, 15))}
@@ -156,8 +157,9 @@ export default function RegisterPage() {
               )}
             </div>
             <div className="flex-1">
-              <label className="block text-xs font-medium text-gray-400 mb-1">Last Name</label>
+              <label htmlFor="register-last-name" className="block text-xs font-medium text-gray-400 mb-1">Last Name</label>
               <input
+                id="register-last-name"
                 type="text"
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value.slice(0, 15))}
@@ -174,8 +176,9 @@ export default function RegisterPage() {
 
           {/* Email */}
           <div>
-            <label className="block text-xs font-medium text-gray-400 mb-1">Email</label>
+            <label htmlFor="register-email" className="block text-xs font-medium text-gray-400 mb-1">Email</label>
             <input
+              id="register-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value.slice(0, 30))}
@@ -189,8 +192,9 @@ export default function RegisterPage() {
 
           {/* Confirm email */}
           <div>
-            <label className="block text-xs font-medium text-gray-400 mb-1">Confirm Email</label>
+            <label htmlFor="register-confirm-email" className="block text-xs font-medium text-gray-400 mb-1">Confirm Email</label>
             <input
+              id="register-confirm-email"
               type="email"
               value={confirmEmail}
               onChange={(e) => setConfirmEmail(e.target.value.slice(0, 30))}
@@ -206,8 +210,9 @@ export default function RegisterPage() {
 
           {/* Password */}
           <div>
-            <label className="block text-xs font-medium text-gray-400 mb-1">Password</label>
+            <label htmlFor="register-password" className="block text-xs font-medium text-gray-400 mb-1">Password</label>
             <input
+              id="register-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value.slice(0, 32))}
@@ -223,8 +228,9 @@ export default function RegisterPage() {
 
           {/* Confirm password */}
           <div>
-            <label className="block text-xs font-medium text-gray-400 mb-1">Confirm Password</label>
+            <label htmlFor="register-confirm-password" className="block text-xs font-medium text-gray-400 mb-1">Confirm Password</label>
             <input
+              id="register-confirm-password"
               type="password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value.slice(0, 32))}
@@ -240,8 +246,9 @@ export default function RegisterPage() {
 
           {/* Date of birth */}
           <div>
-            <label className="block text-xs font-medium text-gray-400 mb-1">Date of Birth</label>
+            <label htmlFor="register-date-of-birth" className="block text-xs font-medium text-gray-400 mb-1">Date of Birth</label>
             <input
+              id="register-date-of-birth"
               type="date"
               value={birthdate}
               onChange={(e) => setBirthdate(e.target.value)}
@@ -266,11 +273,11 @@ export default function RegisterPage() {
           ) : (
             <div>
               <div className="flex items-center gap-1.5 mb-1">
-                <label className="text-xs font-medium text-gray-400">Invite Code</label>
+                <label htmlFor="register-invite-code" className="text-xs font-medium text-gray-400">Invite Code</label>
                 <button
                   type="button"
                   onClick={() => setShowBetaCodeInfo(true)}
-                  className="text-gray-600 hover:text-gray-400 transition-colors"
+                  className="p-2 -m-2 text-gray-500 hover:text-gray-300 transition-colors"
                   aria-label="About invite codes"
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -279,6 +286,7 @@ export default function RegisterPage() {
                 </button>
               </div>
               <input
+                id="register-invite-code"
                 type="text"
                 value={betaCode}
                 onChange={(e) =>

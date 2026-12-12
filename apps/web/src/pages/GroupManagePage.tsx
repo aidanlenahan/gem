@@ -416,7 +416,7 @@ export default function GroupManagePage() {
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold text-white">Manage Group</h2>
+          <h1 className="text-2xl font-bold text-white">Manage Group</h1>
           <p className="text-gray-500 text-sm">{group.name}</p>
         </div>
         <div className="flex items-center gap-2">
@@ -462,8 +462,9 @@ export default function GroupManagePage() {
         <h3 className="text-base font-semibold text-white">Group Info</h3>
         <form onSubmit={handleSaveInfo} className="space-y-3">
           <div>
-            <label className="block text-xs font-medium text-gray-400 mb-1">Name</label>
+            <label htmlFor="groupmanage-name" className="block text-xs font-medium text-gray-400 mb-1">Name</label>
             <input
+              id="groupmanage-name"
               type="text"
               value={editName}
               onChange={(e) => setEditName(e.target.value)}
@@ -473,8 +474,9 @@ export default function GroupManagePage() {
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-gray-400 mb-1">Description</label>
+            <label htmlFor="groupmanage-description" className="block text-xs font-medium text-gray-400 mb-1">Description</label>
             <textarea
+              id="groupmanage-description"
               value={editDescription}
               onChange={(e) => setEditDescription(e.target.value)}
               rows={3}
@@ -936,8 +938,9 @@ export default function GroupManagePage() {
         {/* Create new tag form */}
         <form onSubmit={handleCreateTag} className="flex items-end gap-2 pt-2 border-t border-gray-800">
           <div className="flex-1">
-            <label className="block text-xs font-medium text-gray-400 mb-1">New tag name</label>
+            <label htmlFor="groupmanage-new-tag-name" className="block text-xs font-medium text-gray-400 mb-1">New tag name</label>
             <input
+              id="groupmanage-new-tag-name"
               type="text"
               value={newTagName}
               onChange={(e) => setNewTagName(e.target.value)}
@@ -947,8 +950,9 @@ export default function GroupManagePage() {
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-gray-400 mb-1">Color</label>
+            <label htmlFor="groupmanage-color" className="block text-xs font-medium text-gray-400 mb-1">Color</label>
             <input
+              id="groupmanage-color"
               type="color"
               value={newTagColor}
               onChange={(e) => setNewTagColor(e.target.value)}
@@ -1098,8 +1102,9 @@ export default function GroupManagePage() {
                     </div>
                     <div className="p-5 space-y-3 max-h-[70vh] overflow-y-auto">
                       <div>
-                        <label className="block text-xs font-medium text-gray-400 mb-1">Template name *</label>
+                        <label htmlFor="groupmanage-template-name" className="block text-xs font-medium text-gray-400 mb-1">Template name *</label>
                         <input
+                          id="groupmanage-template-name"
                           value={tplEditName}
                           onChange={(e) => setTplEditName(e.target.value)}
                           maxLength={80}
@@ -1107,8 +1112,9 @@ export default function GroupManagePage() {
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-gray-400 mb-1">Event title *</label>
+                        <label htmlFor="groupmanage-event-title" className="block text-xs font-medium text-gray-400 mb-1">Event title *</label>
                         <input
+                          id="groupmanage-event-title"
                           value={tplEditTitle}
                           onChange={(e) => setTplEditTitle(e.target.value)}
                           maxLength={100}
@@ -1116,8 +1122,9 @@ export default function GroupManagePage() {
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-gray-400 mb-1">Details</label>
+                        <label htmlFor="groupmanage-details" className="block text-xs font-medium text-gray-400 mb-1">Details</label>
                         <textarea
+                          id="groupmanage-details"
                           value={tplEditDetails}
                           onChange={(e) => setTplEditDetails(e.target.value)}
                           rows={3}
@@ -1127,8 +1134,9 @@ export default function GroupManagePage() {
                       </div>
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-xs font-medium text-gray-400 mb-1">Duration (min)</label>
+                          <label htmlFor="groupmanage-duration-min" className="block text-xs font-medium text-gray-400 mb-1">Duration (min)</label>
                           <input
+                            id="groupmanage-duration-min"
                             type="number"
                             value={tplEditDuration}
                             onChange={(e) => setTplEditDuration(Number(e.target.value))}
@@ -1138,8 +1146,9 @@ export default function GroupManagePage() {
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-medium text-gray-400 mb-1">Max attendees</label>
+                          <label htmlFor="groupmanage-max-attendees" className="block text-xs font-medium text-gray-400 mb-1">Max attendees</label>
                           <input
+                            id="groupmanage-max-attendees"
                             type="number"
                             value={tplEditMaxAttendees}
                             onChange={(e) => setTplEditMaxAttendees(e.target.value)}
@@ -1150,8 +1159,9 @@ export default function GroupManagePage() {
                         </div>
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-gray-400 mb-1">Location</label>
+                        <label htmlFor="groupmanage-location" className="block text-xs font-medium text-gray-400 mb-1">Location</label>
                         <input
+                          id="groupmanage-location"
                           value={tplEditLocation}
                           onChange={(e) => setTplEditLocation(e.target.value)}
                           maxLength={200}
@@ -1521,8 +1531,9 @@ function GroupMediaSubPage({ groupId, isAdmin }: { groupId: string; isAdmin: boo
         {/* Unlock code input (shown when trying to enable) */}
         {!settings?.enabled && (
           <div>
-            <label className="block text-xs text-gray-400 mb-1">Unlock code (if required by admin)</label>
+            <label htmlFor="groupmanage-unlock-code-if-req" className="block text-xs text-gray-400 mb-1">Unlock code (if required by admin)</label>
             <input
+              id="groupmanage-unlock-code-if-req"
               type="text"
               value={unlockCode}
               onChange={(e) => setUnlockCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
@@ -1557,10 +1568,11 @@ function GroupMediaSubPage({ groupId, isAdmin }: { groupId: string; isAdmin: boo
         {/* Storage limit */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <label className="text-sm text-gray-200">Storage limit</label>
+            <label htmlFor="manage-storage-limit" className="text-sm text-gray-200">Storage limit</label>
             <span className="text-sm font-mono text-indigo-300">{limitMB} MB</span>
           </div>
           <input
+            id="manage-storage-limit"
             type="range"
             min={10}
             max={1024}

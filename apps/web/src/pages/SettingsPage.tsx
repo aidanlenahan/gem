@@ -374,7 +374,7 @@ export default function SettingsPage() {
   return (
     <div className="px-4 py-6 sm:p-6 max-w-2xl mx-auto">
       <div className="flex items-center justify-between mb-6">
-        <h2 className="text-2xl font-bold text-white">Settings</h2>
+        <h1 className="text-2xl font-bold text-white">Settings</h1>
         <PageToolbar backTo="/groups" />
       </div>
 
@@ -462,12 +462,12 @@ export default function SettingsPage() {
             <p className="text-sm font-medium text-white mb-3">Accent colour</p>
             <div className="flex gap-2 flex-wrap">
               {([
-                { id: 'indigo',  label: '',  color: 'oklch(51.1% 0.262 276.966)' }, // indigo
-                { id: 'violet',  label: '',  color: 'oklch(54.1% 0.281 293.009)' }, // violet
-                { id: 'sky',     label: '',     color: 'oklch(58.8% 0.158 241.966)' }, // sky
-                { id: 'emerald', label: '', color: 'oklch(59.6% 0.145 163.225)' }, // emerald
-                { id: 'rose',    label: '',    color: 'oklch(58.6% 0.253 17.585)'  }, // rose
-                { id: 'amber',   label: '',   color: 'oklch(66.6% 0.179 58.318)'  }, // amber
+                { id: 'indigo',  label: 'Indigo',  color: 'oklch(51.1% 0.262 276.966)' }, // indigo
+                { id: 'violet',  label: 'Violet',  color: 'oklch(54.1% 0.281 293.009)' }, // violet
+                { id: 'sky',     label: 'Sky',     color: 'oklch(58.8% 0.158 241.966)' }, // sky
+                { id: 'emerald', label: 'Emerald', color: 'oklch(59.6% 0.145 163.225)' }, // emerald
+                { id: 'rose',    label: 'Rose',    color: 'oklch(58.6% 0.253 17.585)'  }, // rose
+                { id: 'amber',   label: 'Amber',   color: 'oklch(66.6% 0.179 58.318)'  }, // amber
               ] as const).map(({ id, label, color }) => (
                 <button
                   key={id}
@@ -477,17 +477,17 @@ export default function SettingsPage() {
                   aria-pressed={currentAccent === id}
                   aria-label={label}
                   title={label}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors disabled:opacity-50 ${
+                  className={`flex items-center justify-center h-11 w-11 rounded-lg transition-colors disabled:opacity-50 ${
                     currentAccent === id
                       ? 'bg-gray-700 text-white ring-2 ring-offset-2 ring-offset-gray-900 ring-white/30'
                       : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
                   }`}
                 >
                   <span
-                    className="w-3 h-3 rounded-full flex-shrink-0"
+                    aria-hidden="true"
+                    className="w-5 h-5 rounded-full flex-shrink-0"
                     style={{ backgroundColor: color }}
                   />
-                  {label}
                 </button>
               ))}
             </div>
@@ -514,8 +514,9 @@ export default function SettingsPage() {
         <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 space-y-4">
           <p className="text-xs text-gray-500">Subscribe to topics to receive notifications for matching events.</p>
           <div>
-            <label className="block text-xs font-medium text-gray-400 mb-1">Group</label>
+            <label htmlFor="settings-group" className="block text-xs font-medium text-gray-400 mb-1">Group</label>
             <select
+              id="settings-group"
               value={tagGroupId}
               onChange={(e) => setTagGroupId(e.target.value)}
               className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -733,8 +734,9 @@ export default function SettingsPage() {
             {changePwOpen && (
               <form onSubmit={handleChangePassword} className="px-4 pb-4 pt-0 space-y-3 border-t border-gray-800">
                 <div className="pt-3">
-                  <label className="block text-xs font-medium text-gray-400 mb-1">Current password</label>
+                  <label htmlFor="settings-current-password" className="block text-xs font-medium text-gray-400 mb-1">Current password</label>
                   <input
+                    id="settings-current-password"
                     type="password"
                     value={changePwCurrent}
                     onChange={(e) => setChangePwCurrent(e.target.value)}
@@ -744,8 +746,9 @@ export default function SettingsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-400 mb-1">New password</label>
+                  <label htmlFor="settings-new-password" className="block text-xs font-medium text-gray-400 mb-1">New password</label>
                   <input
+                    id="settings-new-password"
                     type="password"
                     value={changePwNew}
                     onChange={(e) => setChangePwNew(e.target.value)}
@@ -756,8 +759,9 @@ export default function SettingsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-400 mb-1">Confirm new password</label>
+                  <label htmlFor="settings-confirm-new-password" className="block text-xs font-medium text-gray-400 mb-1">Confirm new password</label>
                   <input
+                    id="settings-confirm-new-password"
                     type="password"
                     value={changePwConfirm}
                     onChange={(e) => setChangePwConfirm(e.target.value)}
@@ -810,8 +814,9 @@ export default function SettingsPage() {
             {emailStep === 'form' && (
               <form onSubmit={handleRequestEmailChange} className="px-4 pb-4 pt-0 space-y-3 border-t border-gray-800">
                 <div className="pt-3">
-                  <label className="block text-xs font-medium text-gray-400 mb-1">Confirm your password</label>
+                  <label htmlFor="settings-confirm-your-password" className="block text-xs font-medium text-gray-400 mb-1">Confirm your password</label>
                   <input
+                    id="settings-confirm-your-password"
                     type="password"
                     value={changeEmailPassword}
                     onChange={(e) => setChangeEmailPassword(e.target.value)}
@@ -821,8 +826,9 @@ export default function SettingsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-400 mb-1">New email address</label>
+                  <label htmlFor="settings-new-email-address" className="block text-xs font-medium text-gray-400 mb-1">New email address</label>
                   <input
+                    id="settings-new-email-address"
                     type="email"
                     value={changeEmailNew}
                     onChange={(e) => setChangeEmailNew(e.target.value)}
@@ -854,8 +860,9 @@ export default function SettingsPage() {
               <form onSubmit={handleVerifyEmailChange} className="px-4 pb-4 pt-0 space-y-3 border-t border-gray-800">
                 <p className="pt-3 text-xs text-gray-400">We sent a 6-digit code to <span className="text-gray-200">{changeEmailNew}</span>. Enter it below to confirm the change.</p>
                 <div>
-                  <label className="block text-xs font-medium text-gray-400 mb-1">Verification code</label>
+                  <label htmlFor="settings-verification-code" className="block text-xs font-medium text-gray-400 mb-1">Verification code</label>
                   <input
+                    id="settings-verification-code"
                     type="text"
                     inputMode="numeric"
                     pattern="[0-9]{6}"
@@ -909,8 +916,9 @@ export default function SettingsPage() {
                   This action is <span className="text-red-400 font-medium">permanent and cannot be undone</span>. Your profile, group memberships, and all content you've created will be deleted.
                 </p>
                 <div>
-                  <label className="block text-xs font-medium text-gray-400 mb-1">Enter your password to continue</label>
+                  <label htmlFor="settings-enter-your-password-t" className="block text-xs font-medium text-gray-400 mb-1">Enter your password to continue</label>
                   <input
+                    id="settings-enter-your-password-t"
                     type="password"
                     value={deletePassword}
                     onChange={(e) => setDeletePassword(e.target.value)}
@@ -945,8 +953,9 @@ export default function SettingsPage() {
                   We sent a 6-digit code to <span className="text-gray-200">{user?.email}</span>. Enter it below to permanently delete your account.
                 </p>
                 <div>
-                  <label className="block text-xs font-medium text-gray-400 mb-1">Verification code</label>
+                  <label htmlFor="settings-verification-code-2" className="block text-xs font-medium text-gray-400 mb-1">Verification code</label>
                   <input
+                    id="settings-verification-code-2"
                     type="text"
                     inputMode="numeric"
                     pattern="[0-9]{6}"

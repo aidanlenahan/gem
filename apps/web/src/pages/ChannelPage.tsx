@@ -799,13 +799,15 @@ export default function ChannelPage() {
           </button>
           <span className="text-gray-400 text-lg">#</span>
           {isAdminOrOwner ? (
-            <button
-              onClick={() => { setSettingsRenameValue(channel?.name ?? ''); setShowChannelSettingsModal(true) }}
-              className="font-semibold text-white truncate hover:text-gray-300 transition-colors"
-              title="Channel settings"
-            >
-              {channel?.name ?? 'Channel'}
-            </button>
+            <h1 className="min-w-0 truncate">
+              <button
+                onClick={() => { setSettingsRenameValue(channel?.name ?? ''); setShowChannelSettingsModal(true) }}
+                className="font-semibold text-white truncate hover:text-gray-300 transition-colors"
+                title="Channel settings"
+              >
+                {channel?.name ?? 'Channel'}
+              </button>
+            </h1>
           ) : (
             <h1 className="font-semibold text-white truncate">
               {channel?.name ?? 'Channel'}
@@ -1223,6 +1225,7 @@ export default function ChannelPage() {
                 onChange={handleInputChange}
                 onKeyDown={handleKeyDown}
                 onBlur={stopTyping}
+                aria-label={`Message #${channel?.name ?? 'channel'}`}
                 placeholder={connected ? `Message #${channel?.name ?? 'channel'}` : 'Connecting…'}
                 disabled={!connected}
                 rows={1}

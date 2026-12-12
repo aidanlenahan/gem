@@ -201,14 +201,14 @@ export default function ProfilePage() {
   return (
     <div className="px-4 py-6 sm:p-6 max-w-2xl mx-auto">
       <div className="flex items-center justify-between mb-6">
-        <h2 className="text-2xl font-bold text-white">Profile</h2>
+        <h1 className="text-2xl font-bold text-white">Profile</h1>
         <PageToolbar backTo="/groups" />
       </div>
 
       <form onSubmit={handleSave} className="space-y-6">
         {/* Avatar */}
         <div>
-          <label className="block text-sm text-gray-400 mb-3">Profile Photo</label>
+          <p className="block text-sm text-gray-400 mb-3">Profile Photo</p>
           <div className="flex items-center gap-4">
             <Avatar name={name || user?.name || '?'} avatarUrl={avatarUrl || null} size="lg" />
             <div>
@@ -243,8 +243,9 @@ export default function ProfilePage() {
 
         {/* Display Name */}
         <div>
-          <label className="block text-sm text-gray-400 mb-1">Display Name</label>
+          <label htmlFor="profile-display-name" className="block text-sm text-gray-400 mb-1">Display Name</label>
           <input
+            id="profile-display-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -254,13 +255,14 @@ export default function ProfilePage() {
 
         {/* Username */}
         <div>
-          <label className="block text-sm text-gray-400 mb-1">
+          <label htmlFor="profile-username" className="block text-sm text-gray-400 mb-1">
             Username
             <span className="text-gray-500 ml-2 font-normal text-xs">(can be changed once per year)</span>
           </label>
           <div className="relative">
             <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500">@</span>
             <input
+              id="profile-username"
               value={username}
               onChange={(e) => { setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '')); setUsernameError('') }}
               placeholder="your_username"
@@ -277,11 +279,12 @@ export default function ProfilePage() {
 
         {/* Bio */}
         <div>
-          <label className="block text-sm text-gray-400 mb-1">
+          <label htmlFor="profile-bio" className="block text-sm text-gray-400 mb-1">
             Bio
             <span className="text-gray-500 ml-2 font-normal text-xs">(max 200 characters)</span>
           </label>
           <textarea
+            id="profile-bio"
             value={bio}
             onChange={(e) => setBio(e.target.value)}
             maxLength={200}
@@ -294,8 +297,9 @@ export default function ProfilePage() {
 
         {/* Email (read-only) + visibility toggle */}
         <div className="space-y-2">
-          <label className="block text-sm text-gray-400">Email</label>
+          <label htmlFor="profile-email" className="block text-sm text-gray-400">Email</label>
           <input
+            id="profile-email"
             value={user?.email ?? ''}
             readOnly
             className="w-full bg-gray-800/50 border border-gray-700 rounded-xl px-4 py-3 text-gray-400 cursor-not-allowed"
@@ -335,8 +339,9 @@ export default function ProfilePage() {
           <h3 className="text-lg font-semibold text-white mb-4">Change Password</h3>
           <form onSubmit={handleChangePassword} className="space-y-3 max-w-sm">
             <div>
-              <label className="block text-sm text-gray-400 mb-1">Current password</label>
+              <label htmlFor="profile-current-password" className="block text-sm text-gray-400 mb-1">Current password</label>
               <input
+                id="profile-current-password"
                 type="password"
                 value={currentPassword}
                 onChange={(e) => { setCurrentPassword(e.target.value); setPasswordError('') }}
@@ -346,8 +351,9 @@ export default function ProfilePage() {
               />
             </div>
             <div>
-              <label className="block text-sm text-gray-400 mb-1">New password</label>
+              <label htmlFor="profile-new-password" className="block text-sm text-gray-400 mb-1">New password</label>
               <input
+                id="profile-new-password"
                 type="password"
                 value={newPassword}
                 onChange={(e) => { setNewPassword(e.target.value); setPasswordError('') }}
@@ -358,8 +364,9 @@ export default function ProfilePage() {
               <p className="text-xs text-gray-500 mt-1">Min 8 chars · uppercase · lowercase · number</p>
             </div>
             <div>
-              <label className="block text-sm text-gray-400 mb-1">Confirm new password</label>
+              <label htmlFor="profile-confirm-new-password" className="block text-sm text-gray-400 mb-1">Confirm new password</label>
               <input
+                id="profile-confirm-new-password"
                 type="password"
                 value={confirmPassword}
                 onChange={(e) => { setConfirmPassword(e.target.value); setPasswordError('') }}
