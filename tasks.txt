@@ -320,6 +320,31 @@ Ideas not yet scheduled for a release. No priority order.
     apps/api/src/__tests__/*, apps/web/src/pages/SettingsPage.tsx, apps/web/package.json,
     scripts/{preflight,deploy-prod,deploy-dev}.sh, .github/workflows/security.yml.
 
+[x] Engineering audit, round 2 + page sweep (2026-12-12) —
+    - Polls moved out of server.ts into routes/polls.ts, covered first by polls.integration.test.ts (create,
+      read, members-only, votes, creator/admin edit+delete); URL params now parsed with schemas (malformed
+      id = 400).
+    - scripts/test-integration-local.sh: throwaway DB + login + API on :4100, runs integration tests, cleans up.
+    - Calendar integration test made its own event (passed only when events test ran first).
+    - Flaky notifications unit test fixed at the cause: escapeHtml moved to lib/html.ts so notifications no
+      longer loads nodemailer (first test 591ms -> 106ms).
+    - Staging smoke tests (apps/web/e2e/staging): RSVP, create event, channel message, create poll on phone
+      and desktop against the staging build; npm --workspace apps/web run test:e2e:staging.
+    - Page sweep (scripts/audit/page-sweep.mjs) over every page: page titles now h1 (27 pages had none),
+      header/toolbar buttons 44px, form labels tied to inputs (Register, Profile, Manage, Settings, event and
+      poll forms), accent swatches named, preset inputs named, bigger footer/menu tap areas.
+    - Event and poll forms labelled; date picker parts named.
+    - Docs: docs/decisions/ (001-005), README stack table, CLAUDE.md and notes.md updated.
+    - CI: Dependabot runs from the repo root (workspace lockfile; per-app PRs failed npm ci), minor/patch
+      grouped, notify jobs skip Dependabot runs (no secrets). web-push import works with v3 and v4; demo
+      handlers declared before their effects (react-hooks 7.1 lint).
+    - Prod API bound to 127.0.0.1; retired service/env templates removed; staging setup script updated.
+    DONE 2026-12-12. Files: apps/api/src/routes/polls.ts, apps/api/src/server.ts, apps/api/src/lib/{html,
+    mailer,notifications}.ts, apps/api/src/__tests__/{polls,calendar}.integration.test.ts, apps/web/src/**
+    (pages + Layout, PageToolbar, NotificationBell, MarketingLayout, DateTimePicker, DemoBanner),
+    apps/web/e2e/staging/*, apps/web/playwright.staging.config.ts, scripts/test-integration-local.sh,
+    scripts/audit/page-sweep.mjs, .github/{dependabot.yml,workflows/security.yml}, docs/decisions/*, README.md.
+
 [x] Prod readiness — prod database renamed gem_dev → gem_prod with its own non-superuser role (staging gets
     gem_staging_app); web app moved off `vite preview` to Cloudflare Pages (prod on main, staging branch behind
     Access); deploy scripts publish to Pages and keep 5 API builds; rollback-prod.sh for web/API; Sentry
