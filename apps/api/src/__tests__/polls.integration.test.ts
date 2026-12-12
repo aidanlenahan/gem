@@ -76,7 +76,8 @@ describe("Polls integration", () => {
     expect((await call("outsider", "GET", `/polls/${poll.id}`)).status).toBe(403);
     expect((await call("outsider", "GET", `/groups/${groupId}/polls`)).status).toBe(403);
     expect((await call("outsider", "POST", `/groups/${groupId}/polls`, { question: "Q?", options: [{ title: "A" }] })).status).toBe(403);
-    expect((await call("member", "GET", `/polls/does-not-exist`)).status).toBe(404);
+    expect((await call("member", "GET", `/polls/does-not-exist`)).status).toBe(400); // malformed id
+    expect((await call("member", "GET", `/polls/clxxxxxxxxxxxxxxxxxxxxxxxxx`)).status).toBe(404); // well-formed, missing
   });
 
   it("counts votes, changes and removes them", async () => {

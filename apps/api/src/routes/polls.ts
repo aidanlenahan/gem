@@ -2,11 +2,15 @@ import type { FastifyInstance } from "fastify";
 import type { PrismaClient } from "../generated/prisma/index.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireGroupMembership } from "../middleware/authorization.js";
-import { validateRequest } from "../lib/validation.js";
+import { z } from "zod";
+import { schemas, validateRequest } from "../lib/validation.js";
 import { pollCreateBodySchema, pollUpdateBodySchema, pollVoteBodySchema } from "../lib/requestSchemas.js";
 
 /** Group polls: create, read, edit, delete, and yes/no/maybe votes per option. */
 export function registerPollRoutes(app: FastifyInstance, prisma: PrismaClient) {
+  const groupParams = z.object({ groupId: schemas.id });
+  const pollParams = z.object({ pollId: schemas.id });
+  const optionParams = z.object({ pollId: schemas.id, optionId: schemas.id });
 
   function formatPoll(poll: {
     id: string;
@@ -67,7 +71,7 @@ export function registerPollRoutes(app: FastifyInstance, prisma: PrismaClient) {
   // GET /groups/:groupId/polls
   app.get("/groups/:groupId/polls", async (request, reply) => {
     const currentUser = await requireAuth(request, reply, prisma);
-    const { groupId } = request.params as { groupId: string };
+    const { groupId } = await validateRequest(groupParams, request.params);
     const membership = await requireGroupMembership(prisma, currentUser.id, groupId);
     const isAdmin = ["owner", "admin"].includes(membership.role);
 
@@ -83,7 +87,7 @@ export function registerPollRoutes(app: FastifyInstance, prisma: PrismaClient) {
   // POST /groups/:groupId/polls
   app.post("/groups/:groupId/polls", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (request, reply) => {
     const currentUser = await requireAuth(request, reply, prisma);
-    const { groupId } = request.params as { groupId: string };
+    const { groupId } = await validateRequest(groupParams, request.params);
     await requireGroupMembership(prisma, currentUser.id, groupId);
 
     const body = await validateRequest(pollCreateBodySchema, request.body);
@@ -112,7 +116,7 @@ export function registerPollRoutes(app: FastifyInstance, prisma: PrismaClient) {
   // GET /polls/:pollId
   app.get("/polls/:pollId", async (request, reply) => {
     const currentUser = await requireAuth(request, reply, prisma);
-    const { pollId } = request.params as { pollId: string };
+    const { pollId } = await validateRequest(pollParams, request.params);
 
     const poll = await prisma.poll.findUnique({ where: { id: pollId }, include: pollInclude });
     if (!poll) return reply.status(404).send({ error: "Poll not found", code: "NOT_FOUND" });
@@ -126,7 +130,7 @@ export function registerPollRoutes(app: FastifyInstance, prisma: PrismaClient) {
   // PATCH /polls/:pollId — creator or admin can edit
   app.patch("/polls/:pollId", async (request, reply) => {
     const currentUser = await requireAuth(request, reply, prisma);
-    const { pollId } = request.params as { pollId: string };
+    const { pollId } = await validateRequest(pollParams, request.params);
 
     const existing = await prisma.poll.findUnique({ where: { id: pollId }, select: { groupId: true, createdById: true } });
     if (!existing) return reply.status(404).send({ error: "Poll not found", code: "NOT_FOUND" });
@@ -166,7 +170,7 @@ export function registerPollRoutes(app: FastifyInstance, prisma: PrismaClient) {
   // DELETE /polls/:pollId — creator or admin
   app.delete("/polls/:pollId", async (request, reply) => {
     const currentUser = await requireAuth(request, reply, prisma);
-    const { pollId } = request.params as { pollId: string };
+    const { pollId } = await validateRequest(pollParams, request.params);
 
     const poll = await prisma.poll.findUnique({ where: { id: pollId }, select: { groupId: true, createdById: true } });
     if (!poll) return reply.status(404).send({ error: "Poll not found", code: "NOT_FOUND" });
@@ -184,7 +188,7 @@ export function registerPollRoutes(app: FastifyInstance, prisma: PrismaClient) {
   // POST /polls/:pollId/options/:optionId/vote — upsert vote (yes / no / maybe)
   app.post("/polls/:pollId/options/:optionId/vote", async (request, reply) => {
     const currentUser = await requireAuth(request, reply, prisma);
-    const { pollId, optionId } = request.params as { pollId: string; optionId: string };
+    const { pollId, optionId } = await validateRequest(optionParams, request.params);
     const body = await validateRequest(pollVoteBodySchema, request.body);
 
     const option = await prisma.pollOption.findUnique({ where: { id: optionId }, select: { pollId: true } });
@@ -208,7 +212,7 @@ export function registerPollRoutes(app: FastifyInstance, prisma: PrismaClient) {
   // DELETE /polls/:pollId/options/:optionId/vote — remove vote
   app.delete("/polls/:pollId/options/:optionId/vote", async (request, reply) => {
     const currentUser = await requireAuth(request, reply, prisma);
-    const { pollId, optionId } = request.params as { pollId: string; optionId: string };
+    const { pollId, optionId } = await validateRequest(optionParams, request.params);
 
     const option = await prisma.pollOption.findUnique({ where: { id: optionId }, select: { pollId: true } });
     if (!option || option.pollId !== pollId) return reply.status(404).send({ error: "Option not found", code: "NOT_FOUND" });
