@@ -79,6 +79,9 @@ Registration and group creation can be gated behind single-use beta codes, manag
 | Realtime | Socket.IO |
 | Database | PostgreSQL + Prisma ORM |
 | Cache / queues | Redis, BullMQ |
-| Email | Nodemailer (SMTP) |
+| Email | Cloudflare Email Sending (SMTP fallback) |
 | Push | Web Push (VAPID) |
 | PWA | Workbox / vite-plugin-pwa |
+| Hosting | Cloudflare Pages (web), self-hosted API behind a Cloudflare Tunnel |
+
+Why things are the way they are: [docs/decisions](docs/decisions/).
