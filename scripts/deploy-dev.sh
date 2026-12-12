@@ -139,4 +139,13 @@ CLOUDFLARE_API_TOKEN="$(cat "$PAGES_TOKEN_FILE")" CLOUDFLARE_ACCOUNT_ID="$CF_ACC
   --commit-hash "$(git rev-parse HEAD)" --commit-message "$(git log -1 --format=%s)"
 set -x
 
+# Browser smoke tests run on GitHub, not here (they would load the prod box).
+_sha="$(git rev-parse HEAD)"
+if command -v gh >/dev/null 2>&1 && git branch -r --contains "$_sha" 2>/dev/null | grep -q 'origin/'; then
+  gh workflow run staging-smoke.yml -f ref="$_sha" >/dev/null 2>&1 \
+    && log "Started staging smoke tests on GitHub for ${_sha:0:7} (Actions → Staging smoke tests)" \
+    || log "Could not start staging smoke tests (gh); run them from the Actions tab"
+else
+  log "Commit not on GitHub; skipping staging smoke tests"
+fi
 log "Done — dev environment live at https://gem-dev.alenahan.net"
