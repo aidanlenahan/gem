@@ -84,7 +84,7 @@ export default function NotificationsPage() {
     <div className="px-4 py-6 sm:p-6 max-w-2xl mx-auto">
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-2xl font-bold text-white">Notifications</h2>
+        <h1 className="text-2xl font-bold text-white">Notifications</h1>
         <div className="flex items-center gap-3">
           <button
             onClick={() => navigate('/settings/notifications')}

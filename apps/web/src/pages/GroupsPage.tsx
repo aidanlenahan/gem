@@ -212,7 +212,7 @@ export default function GroupsPage() {
         <p className="text-gray-400 text-sm mb-4">{getGreeting(user.name.split(' ')[0])}</p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-        <h2 className="text-2xl font-bold text-white">Your Groups</h2>
+        <h1 className="text-2xl font-bold text-white">Your Groups</h1>
         <div className="flex gap-2">
           <button
             onClick={() => { setShowJoinModal(true); setJoinTab('code'); setJoinError(''); setJoinUrlError(''); setJoinSuccess(''); setJoinCode(''); setJoinUrl(''); setSearchParams({}, { replace: true }) }}

@@ -94,7 +94,7 @@ export default function CreatePollPage() {
   return (
     <div className="px-4 py-6 sm:p-6 max-w-2xl mx-auto">
       <div className="flex items-center justify-between mb-6">
-        <h2 className="text-2xl font-bold text-white">{isEdit ? 'Edit Poll' : 'New Poll'}</h2>
+        <h1 className="text-2xl font-bold text-white">{isEdit ? 'Edit Poll' : 'New Poll'}</h1>
         <PageToolbar />
       </div>
 

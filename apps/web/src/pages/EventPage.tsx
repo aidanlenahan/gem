@@ -496,10 +496,10 @@ export default function EventPage() {
       </Link>
       <div className="mb-6">
         <div className="flex flex-col-reverse sm:flex-row sm:items-start sm:justify-between gap-3">
-          <h2 className="text-2xl font-bold text-white flex items-center gap-2 min-w-0">
+          <h1 className="text-2xl font-bold text-white flex items-center gap-2 min-w-0">
             {event.isPrivate && <LockIcon className="w-5 h-5 text-gray-500 shrink-0" />}
             {event.title}
-          </h2>
+          </h1>
           <div className="flex items-center gap-1 shrink-0">
             {canDuplicate && (
               <>

@@ -279,7 +279,7 @@ export default function NotificationSettingsPage() {
   if (isError) {
     return (
       <div className="px-4 py-6 sm:p-6 max-w-2xl mx-auto">
-        <h2 className="text-2xl font-bold text-white mb-6">Notification Settings</h2>
+        <h1 className="text-2xl font-bold text-white mb-6">Notification Settings</h1>
         <p className="text-gray-400">{getApiErrorMessage(error, 'Failed to load notification preferences.')}</p>
       </div>
     )

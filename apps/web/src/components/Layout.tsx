@@ -391,13 +391,13 @@ export default function Layout() {
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         {/* Global top banner — mobile only, hidden on channel pages (channel has its own header) */}
         {!isDesktop && !isChannelPage && (
-          <header className="flex items-center gap-3 px-4 py-3 bg-gray-900 border-b border-gray-800">
+          <header className="flex items-center gap-2 px-2 py-1.5 bg-gray-900 border-b border-gray-800">
             <button
               onClick={() => setSidebarOpen(true)}
               aria-label="Open menu"
-              className="p-1 text-gray-400 hover:text-gray-100"
+              className="h-11 w-11 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-100 hover:bg-gray-800"
             >
-              <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
               </svg>
             </button>
