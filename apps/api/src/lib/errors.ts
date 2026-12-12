@@ -63,7 +63,9 @@ export const errorHandler = async (
   }
 
   // Unhandled error
-  logger.error({ error }, "Unhandled error");
+  // `err` is the key pino serializes (message, stack, code); under any other key
+  // an Error logs only its enumerable fields, e.g. Prisma's clientVersion.
+  logger.error({ err: error, method: request.method, url: request.url }, "Unhandled error");
   return reply.status(500).send({
     error: "Internal server error",
     code: "INTERNAL_ERROR",
