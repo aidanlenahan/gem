@@ -4,7 +4,8 @@ import { defineConfig, devices } from '@playwright/test'
 // scripts/deploy-dev.sh: npm --workspace apps/web run test:e2e:staging
 export default defineConfig({
   testDir: './e2e/staging',
-  timeout: 45_000,
+  timeout: 60_000,
+  expect: { timeout: 15_000 }, // real network + 2-CPU staging box
   workers: 1, // each test holds one of staging's 5 demo slots
   retries: 1,
   reporter: [['list']],

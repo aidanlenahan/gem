@@ -54,8 +54,8 @@ test('create a poll', async ({ demoPage: page }) => {
   await page.goto(`${page.url().split('/groups')[0]}${group}/polls/new`)
   const question = `Smoke poll ${suffix()}?`
   await page.getByLabel(/Question/).fill(question)
+  // The form starts with two option rows.
   await page.getByLabel('Option 1 title').fill('Saturday')
-  await page.getByRole('button', { name: /Add option/ }).click()
   await page.getByLabel('Option 2 title').fill('Sunday')
   await page.getByRole('button', { name: 'Create Poll' }).click()
   await expect(page.getByText(question)).toBeVisible()
