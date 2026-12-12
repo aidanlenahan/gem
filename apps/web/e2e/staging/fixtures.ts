@@ -27,13 +27,13 @@ async function serveBuild(page: Page) {
 
 /** A page signed in to a fresh 5-minute demo account (its own groups and data). */
 export const test = base.extend<{ demoPage: Page }>({
-  demoPage: async ({ page }, use) => {
+  demoPage: async ({ page }, provide) => {
     await serveBuild(page)
     await page.goto(`${SITE}/demo`)
     await page.getByRole('button', { name: /start 5-minute demo/i }).click()
     await page.waitForURL(/\/groups/)
     await expect(page.getByText('Weekend Hiking Club').first()).toBeVisible()
-    await use(page)
+    await provide(page)
     // Free the demo slot (staging allows 5 at once) and delete its data.
     await page.request.post(`${API}/demo/end`, { data: {} }).catch(() => undefined)
   },
