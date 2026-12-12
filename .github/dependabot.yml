@@ -1,19 +1,18 @@
 version: 2
 updates:
-  # API dependencies
+  # npm workspaces (apps/api, apps/web) share one lockfile at the repo root,
+  # so Dependabot must run from "/" or its PRs fail `npm ci`.
   - package-ecosystem: "npm"
-    directory: "/apps/api"
+    directory: "/"
     schedule:
       interval: "weekly"
       day: "monday"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 8
     cooldown:
       default-days: 7
+    # First matching group wins. Major versions stay as single PRs so each
+    # breaking change gets its own review.
     groups:
-      fastify:
-        patterns:
-          - "fastify"
-          - "@fastify/*"
       security-critical:
         patterns:
           - "@fastify/jwt"
@@ -21,25 +20,25 @@ updates:
           - "@fastify/helmet"
           - "@fastify/rate-limit"
           - "socket.io"
+          - "socket.io-client"
           - "nodemailer"
           - "web-push"
           - "bullmq"
-
-  # Web dependencies
-  - package-ecosystem: "npm"
-    directory: "/apps/web"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 5
-    cooldown:
-      default-days: 7
-    groups:
+      fastify:
+        patterns:
+          - "fastify"
+          - "@fastify/*"
+        update-types: ["minor", "patch"]
       react:
         patterns:
           - "react"
           - "react-*"
           - "@tanstack/*"
+        update-types: ["minor", "patch"]
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types: ["minor", "patch"]
 
   # GitHub Actions
   - package-ecosystem: "github-actions"

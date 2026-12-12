@@ -163,7 +163,8 @@ jobs:
     name: Success Notification
     runs-on: ubuntu-latest
     needs: [checks, integration, audit, secrets, sast]
-    if: ${{ needs.checks.result == 'success' && needs.integration.result == 'success' && needs.audit.result == 'success' && needs.secrets.result == 'success' && needs.sast.result == 'success' }}
+    # Dependabot runs get no repo secrets, so there is nothing to send with; their result shows on the PR.
+    if: ${{ github.actor != 'dependabot[bot]' && needs.checks.result == 'success' && needs.integration.result == 'success' && needs.audit.result == 'success' && needs.secrets.result == 'success' && needs.sast.result == 'success' }}
     steps:
       - name: Send success email
         env:
@@ -231,7 +232,7 @@ jobs:
     name: Failure Notification
     runs-on: ubuntu-latest
     needs: [checks, integration, audit, secrets, sast]
-    if: failure()
+    if: ${{ failure() && github.actor != 'dependabot[bot]' }}
     steps:
       - name: Build failure summary
         id: summary
