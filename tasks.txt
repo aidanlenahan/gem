@@ -339,6 +339,13 @@ Ideas not yet scheduled for a release. No priority order.
       grouped, notify jobs skip Dependabot runs (no secrets). web-push import works with v3 and v4; demo
       handlers declared before their effects (react-hooks 7.1 lint).
     - Prod API bound to 127.0.0.1; retired service/env templates removed; staging setup script updated.
+    - Rate limit was 120/min per IP for everyone; a group page is ~12 calls, so browsing fast or sharing an
+      event's Wi-Fi hit 429s (found by the GitHub smoke run). Signed-in users now get 600/min per account
+      (key from a verified token only); anonymous traffic stays 120/min per IP. lib/rateLimit.ts + tests.
+    - Landing page no longer waits ~250ms for two failing session calls (RootRedirect.tsx + test).
+    - Unhandled errors now log message, code, stack and URL (were logged as just the Prisma version).
+    - Staging smoke tests moved to GitHub (staging-smoke.yml, started by deploy-dev.sh, nightly): running
+      them on the server pushed load to 6-7 on 2 CPUs. Traces kept for retried tests.
     DONE 2026-12-12. Files: apps/api/src/routes/polls.ts, apps/api/src/server.ts, apps/api/src/lib/{html,
     mailer,notifications}.ts, apps/api/src/__tests__/{polls,calendar}.integration.test.ts, apps/web/src/**
     (pages + Layout, PageToolbar, NotificationBell, MarketingLayout, DateTimePicker, DemoBanner),
