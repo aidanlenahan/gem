@@ -9,6 +9,11 @@ export default function DemoBanner() {
   const [secondsLeft, setSecondsLeft] = useState<number>(0)
   const [exiting, setExiting] = useState(false)
 
+  const handleExpiry = async () => {
+    try { await apiFetch('/demo/end', { method: 'POST' }) } catch { /* ignore */ }
+    navigate('/demo?done=1&expired=1', { replace: true })
+  }
+
   useEffect(() => {
     if (!demoExpiresAt) return
 
@@ -25,11 +30,6 @@ export default function DemoBanner() {
     return () => clearInterval(id)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [demoExpiresAt])
-
-  const handleExpiry = async () => {
-    try { await apiFetch('/demo/end', { method: 'POST' }) } catch { /* ignore */ }
-    navigate('/demo?done=1&expired=1', { replace: true })
-  }
 
   const handleExit = async () => {
     if (exiting) return

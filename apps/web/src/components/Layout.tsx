@@ -54,6 +54,13 @@ export default function Layout() {
     setPushNudgeDismissed(true)
   }
 
+  const handleExitDemo = async () => {
+    try { await apiFetch('/demo/end', { method: 'POST' }) } catch { /* ignore */ }
+    endDemo()
+    logout()
+    navigate('/home', { replace: true })
+  }
+
   useEffect(() => {
     const handler = () => {
       if (isDemoMode) {
@@ -120,13 +127,6 @@ export default function Layout() {
   const handleLogout = () => {
     logout()
     navigate('/login')
-  }
-
-  const handleExitDemo = async () => {
-    try { await apiFetch('/demo/end', { method: 'POST' }) } catch { /* ignore */ }
-    endDemo()
-    logout()
-    navigate('/home', { replace: true })
   }
 
   const closeSidebar = () => {
