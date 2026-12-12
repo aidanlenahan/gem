@@ -171,7 +171,7 @@ export default function MarketingLayout() {
           {/* Mobile hamburger */}
           <button
             onClick={() => setMenuOpen((v) => !v)}
-            className="md:hidden p-1.5 text-gray-400 hover:text-gray-100 rounded-lg hover:bg-gray-800/60 transition-colors"
+            className="md:hidden h-11 w-11 -mr-2 flex items-center justify-center text-gray-400 hover:text-gray-100 rounded-lg hover:bg-gray-800/60 transition-colors"
             aria-label="Toggle menu"
           >
             {menuOpen ? (
@@ -284,12 +284,12 @@ export default function MarketingLayout() {
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-gray-500">
           <span className="font-semibold text-indigo-400">GEM</span>
           <div className="flex flex-wrap justify-center gap-x-5 gap-y-2 whitespace-nowrap">
-            <Link to="/updates" className="hover:text-gray-300 transition-colors">Updates</Link>
-            <Link to="/help" className="hover:text-gray-300 transition-colors">Help</Link>
-            <Link to="/help?contact=1" className="hover:text-gray-300 transition-colors">Contact</Link>
-            <Link to="/privacy" className="hover:text-gray-300 transition-colors">Privacy</Link>
-            <Link to="/terms" className="hover:text-gray-300 transition-colors">Terms</Link>
-            {!user && <Link to="/login" className="hover:text-gray-300 transition-colors">Log in</Link>}
+            <Link to="/updates" className="py-3 -my-3 hover:text-gray-300 transition-colors">Updates</Link>
+            <Link to="/help" className="py-3 -my-3 hover:text-gray-300 transition-colors">Help</Link>
+            <Link to="/help?contact=1" className="py-3 -my-3 hover:text-gray-300 transition-colors">Contact</Link>
+            <Link to="/privacy" className="py-3 -my-3 hover:text-gray-300 transition-colors">Privacy</Link>
+            <Link to="/terms" className="py-3 -my-3 hover:text-gray-300 transition-colors">Terms</Link>
+            {!user && <Link to="/login" className="py-3 -my-3 hover:text-gray-300 transition-colors">Log in</Link>}
           </div>
           <span>© {new Date().getFullYear()} GEM — Group Event Manager. All rights reserved.</span>
         </div>

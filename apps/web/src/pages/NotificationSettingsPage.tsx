@@ -296,7 +296,7 @@ export default function NotificationSettingsPage() {
   return (
     <div className="px-4 py-6 sm:p-6 max-w-2xl mx-auto">
       <div className="flex items-center justify-between mb-6">
-        <h2 className="text-2xl font-bold text-white">Notification Settings</h2>
+        <h1 className="text-2xl font-bold text-white">Notification Settings</h1>
         <PageToolbar />
       </div>
 

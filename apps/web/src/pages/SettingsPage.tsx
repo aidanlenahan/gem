@@ -630,7 +630,7 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => removePreset(p)}
-                  className="text-xs text-gray-500 hover:text-red-400 transition-colors"
+                  className="text-xs text-gray-400 hover:text-red-400 px-2 py-3 -my-3 -mr-2 transition-colors"
                 >
                   Remove
                 </button>
@@ -641,6 +641,7 @@ export default function SettingsPage() {
             <form onSubmit={handleAddPreset} className="flex items-center gap-2 pt-2 border-t border-gray-800">
               <input
                 type="number"
+                aria-label="Preset hours"
                 min="0"
                 max="23"
                 value={addPresetHr}
@@ -650,6 +651,7 @@ export default function SettingsPage() {
               <span className="text-gray-400 text-sm">hr</span>
               <input
                 type="number"
+                aria-label="Preset minutes"
                 min="0"
                 max="59"
                 value={addPresetMin}
