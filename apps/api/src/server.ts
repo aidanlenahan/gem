@@ -294,7 +294,18 @@ const notificationWorker = new Worker<NotificationFanoutJobData>(
           }
         } catch (error) {
           const message = (error as Error).message || "";
-          if (message.includes("NotificationEvent_eventId_fkey")) continue;
+          // A queued fanout can outlive event or recipient deletion; skip stale FK writes
+          // instead of failing the job (retries would re-insert duplicates for prior users).
+          if (
+            message.includes("NotificationEvent_eventId_fkey") ||
+            message.includes("NotificationEvent_recipientId_fkey")
+          ) {
+            app.log.warn(
+              { eventId: data.eventId, recipientId: user.id },
+              "Skipping notificationEvent insert for deleted event or recipient"
+            );
+            continue;
+          }
           throw error;
         }
 
@@ -425,11 +436,15 @@ const notificationWorker = new Worker<NotificationFanoutJobData>(
         });
       } catch (error) {
         const message = (error as Error).message || "";
-        // A queued fanout can outlive event deletion; skip stale FK writes.
-        if (message.includes("NotificationEvent_eventId_fkey")) {
+        // A queued fanout can outlive event or recipient deletion; skip stale FK writes
+        // instead of failing the job (retries would re-insert duplicates for prior users).
+        if (
+          message.includes("NotificationEvent_eventId_fkey") ||
+          message.includes("NotificationEvent_recipientId_fkey")
+        ) {
           app.log.warn(
             { eventId: data.eventId, recipientId: user.id },
-            "Skipping notificationEvent insert for deleted event"
+            "Skipping notificationEvent insert for deleted event or recipient"
           );
           continue;
         }
