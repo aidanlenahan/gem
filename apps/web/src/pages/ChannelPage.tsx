@@ -19,6 +19,7 @@ import { useAuthStore } from '../stores/authStore'
 import { useToast } from '../hooks/useToast'
 import Avatar from '../components/Avatar'
 import Spinner from '../components/Spinner'
+import ModalOverlay from '../components/ModalOverlay'
 import { getApiErrorMessage } from '../lib/api'
 
 const URL_PATTERN = /(https?:\/\/[^\s<>"{}|\\^`[\]]+)/gi
@@ -1248,8 +1249,8 @@ export default function ChannelPage() {
 
       {/* Create Channel Modal */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
-          <div className="bg-gray-900 rounded-2xl shadow-2xl w-full max-w-sm p-6 border border-gray-700 space-y-4">
+        <ModalOverlay className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
+          <div className="bg-gray-900 rounded-2xl shadow-2xl w-full max-w-sm max-h-full overflow-y-auto p-6 border border-gray-700 space-y-4">
             <h2 className="text-lg font-bold text-white">Create Channel</h2>
             <form onSubmit={handleCreateChannel} className="space-y-4">
               <div>
@@ -1293,7 +1294,7 @@ export default function ChannelPage() {
               </div>
             </form>
           </div>
-        </div>
+        </ModalOverlay>
       )}
 
       {/* Delete Channel Confirmation */}
@@ -1357,8 +1358,8 @@ export default function ChannelPage() {
 
       {/* Channel Tag Assignment Modal */}
       {showTagModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
-          <div className="bg-gray-900 rounded-2xl shadow-2xl w-full max-w-sm p-6 border border-gray-700 space-y-4">
+        <ModalOverlay className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
+          <div className="bg-gray-900 rounded-2xl shadow-2xl w-full max-w-sm max-h-full overflow-y-auto p-6 border border-gray-700 space-y-4">
             <h2 className="text-lg font-bold text-white">Channel Tags</h2>
             <p className="text-sm text-gray-400">
               Members subscribed to these tags will be notified of messages in this channel.
@@ -1422,7 +1423,7 @@ export default function ChannelPage() {
               </button>
             </div>
           </div>
-        </div>
+        </ModalOverlay>
       )}
 
       {/* Mobile long-press action sheet */}
@@ -1583,12 +1584,12 @@ export default function ChannelPage() {
 
       {/* Channel Settings Modal */}
       {showChannelSettingsModal && channel && (
-        <div
+        <ModalOverlay
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60"
           onClick={() => setShowChannelSettingsModal(false)}
         >
           <div
-            className="bg-gray-900 rounded-2xl shadow-2xl w-full max-w-sm p-6 border border-gray-700 space-y-4"
+            className="bg-gray-900 rounded-2xl shadow-2xl w-full max-w-sm max-h-full overflow-y-auto p-6 border border-gray-700 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -1673,7 +1674,7 @@ export default function ChannelPage() {
               )}
             </div>
           </div>
-        </div>
+        </ModalOverlay>
       )}
 
       {/* Manage Subscribers Modal */}

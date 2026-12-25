@@ -36,6 +36,7 @@ import EventCard from '../components/EventCard'
 import Avatar from '../components/Avatar'
 import EmptyState from '../components/EmptyState'
 import { EventCardSkeleton, PhotoGridSkeleton } from '../components/Skeleton'
+import ModalOverlay from '../components/ModalOverlay'
 import { getApiErrorMessage, ApiError, apiFetch } from '../lib/api'
 import { useToast } from '../hooks/useToast'
 import { useIsOnline } from '../hooks/useIsOnline'
@@ -1422,8 +1423,8 @@ export default function GroupPage() {
 
       {/* Create Album Modal */}
       {showCreateAlbumModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60" onClick={() => setShowCreateAlbumModal(false)}>
-          <div className="bg-gray-900 rounded-2xl shadow-2xl w-full max-w-sm p-6 border border-gray-700 space-y-4" onClick={(e) => e.stopPropagation()}>
+        <ModalOverlay className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60" onClick={() => setShowCreateAlbumModal(false)}>
+          <div className="bg-gray-900 rounded-2xl shadow-2xl w-full max-w-sm max-h-full overflow-y-auto p-6 border border-gray-700 space-y-4" onClick={(e) => e.stopPropagation()}>
             <h2 className="text-lg font-bold text-white">New Album</h2>
             <form onSubmit={handleCreateAlbum} className="space-y-4">
               <div>
@@ -1447,13 +1448,13 @@ export default function GroupPage() {
               </div>
             </form>
           </div>
-        </div>
+        </ModalOverlay>
       )}
 
       {/* Create Channel Modal */}
       {showCreateChannelModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
-          <div className="bg-gray-900 rounded-2xl shadow-2xl w-full max-w-sm p-6 border border-gray-700 space-y-4">
+        <ModalOverlay className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
+          <div className="bg-gray-900 rounded-2xl shadow-2xl w-full max-w-sm max-h-full overflow-y-auto p-6 border border-gray-700 space-y-4">
             <h2 className="text-lg font-bold text-white">Create Channel</h2>
             <form onSubmit={handleCreateChannel} className="space-y-4">
               <div>
@@ -1497,13 +1498,13 @@ export default function GroupPage() {
               </div>
             </form>
           </div>
-        </div>
+        </ModalOverlay>
       )}
 
       {/* Calendar Settings Modal */}
       {showCalendarModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
-          <div className="bg-gray-900 rounded-2xl shadow-2xl w-full max-w-md p-6 border border-gray-700 space-y-5">
+        <ModalOverlay className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
+          <div className="bg-gray-900 rounded-2xl shadow-2xl w-full max-w-md max-h-full overflow-y-auto p-6 border border-gray-700 space-y-5">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-white">Calendar Feed</h2>
               <button aria-label="Close" type="button" onClick={() => setShowCalendarModal(false)} className="p-1 text-gray-500 hover:text-gray-300"><XIcon className="w-5 h-5" /></button>
@@ -1607,7 +1608,7 @@ export default function GroupPage() {
               </button>
             </div>
           </div>
-        </div>
+        </ModalOverlay>
       )}
     </div>
   )

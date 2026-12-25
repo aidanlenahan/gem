@@ -18,6 +18,7 @@ import { apiFetch, ApiError, getApiErrorMessage } from '../lib/api'
 import { MediaLightbox } from '../components/MediaLightbox'
 import { useIsOnline } from '../hooks/useIsOnline'
 import EmptyState from '../components/EmptyState'
+import ModalOverlay from '../components/ModalOverlay'
 
 function LockIcon({ className = 'w-4 h-4' }: { className?: string }) {
   return (
@@ -673,8 +674,8 @@ export default function EventPage() {
 
       {/* Edit Event Modal */}
       {showEditModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
-          <div className="bg-gray-900 border border-gray-700 rounded-2xl p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto">
+        <ModalOverlay className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
+          <div className="bg-gray-900 border border-gray-700 rounded-2xl p-6 w-full max-w-lg max-h-full overflow-y-auto">
             <div className="flex items-center justify-between mb-5">
               <h3 className="text-lg font-semibold text-white">Edit Event</h3>
               <button
@@ -800,7 +801,7 @@ export default function EventPage() {
               </div>
             </form>
           </div>
-        </div>
+        </ModalOverlay>
       )}
 
       {/* RSVP + Attendance */}
@@ -1004,8 +1005,8 @@ export default function EventPage() {
 
         {/* Upload modal */}
         {pendingUploadFile && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70" onClick={() => setPendingUploadFile(null)}>
-            <div className="bg-gray-900 border border-gray-700 rounded-2xl p-5 w-full max-w-sm space-y-4" onClick={(e) => e.stopPropagation()}>
+          <ModalOverlay className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70" onClick={() => setPendingUploadFile(null)}>
+            <div className="bg-gray-900 border border-gray-700 rounded-2xl p-5 w-full max-w-sm max-h-full overflow-y-auto space-y-4" onClick={(e) => e.stopPropagation()}>
               <h3 className="text-base font-semibold text-white">Add Photo</h3>
               <img
                 src={URL.createObjectURL(pendingUploadFile)}
@@ -1041,7 +1042,7 @@ export default function EventPage() {
                 </button>
               </div>
             </div>
-          </div>
+          </ModalOverlay>
         )}
 
         {mediaData?.mediaUpload?.enabled && (
@@ -1091,8 +1092,8 @@ export default function EventPage() {
 
       {/* Save as Template modal */}
       {showSaveTemplateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70">
-          <div className="bg-gray-900 border border-gray-700 rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-4">
+        <ModalOverlay className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70">
+          <div className="bg-gray-900 border border-gray-700 rounded-2xl shadow-2xl w-full max-w-sm max-h-full overflow-y-auto p-6 space-y-4">
             <h3 className="text-base font-bold text-white">Save as template</h3>
             <p className="text-sm text-gray-400">
               Give this template a name so it's easy to find when creating a new event.
@@ -1124,7 +1125,7 @@ export default function EventPage() {
               </button>
             </div>
           </div>
-        </div>
+        </ModalOverlay>
       )}
     </div>
   )

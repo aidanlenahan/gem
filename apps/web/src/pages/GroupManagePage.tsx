@@ -30,6 +30,7 @@ import { useGroupEventTemplates, useUpdateEventTemplate, useDeleteEventTemplate 
 import Avatar from '../components/Avatar'
 import Spinner from '../components/Spinner'
 import EmptyState from '../components/EmptyState'
+import ModalOverlay from '../components/ModalOverlay'
 
 function RoleGlyph({ role }: { role: 'owner' | 'admin' | 'member' }) {
   if (role === 'owner') {
@@ -1086,8 +1087,8 @@ export default function GroupManagePage() {
               const tpl = templates.find((t) => t.id === templateEditId)
               if (!tpl) return null
               return (
-                <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-                  <div className="bg-gray-900 border border-gray-700 rounded-2xl w-full max-w-lg shadow-2xl">
+                <ModalOverlay className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+                  <div className="bg-gray-900 border border-gray-700 rounded-2xl w-full max-w-lg max-h-full flex flex-col shadow-2xl">
                     <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-gray-800">
                       <h4 className="text-base font-semibold text-white">Edit Template</h4>
                       <button aria-label="Close"
@@ -1100,7 +1101,7 @@ export default function GroupManagePage() {
                         </svg>
                       </button>
                     </div>
-                    <div className="p-5 space-y-3 max-h-[70vh] overflow-y-auto">
+                    <div className="p-5 space-y-3 max-h-[70vh] min-h-0 overflow-y-auto">
                       <div>
                         <label htmlFor="groupmanage-template-name" className="block text-xs font-medium text-gray-400 mb-1">Template name *</label>
                         <input
@@ -1197,7 +1198,7 @@ export default function GroupManagePage() {
                       </button>
                     </div>
                   </div>
-                </div>
+                </ModalOverlay>
               )
             })()}
           </section>
