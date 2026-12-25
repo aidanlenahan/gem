@@ -9,7 +9,7 @@ type NotificationConfig = {
 }
 
 export function Phase9DiagnosticsPage() {
-  const apiBaseUrl = useMemo(resolveApiBaseUrl, [])
+  const apiBaseUrl = useMemo(() => resolveApiBaseUrl(), [])
   const [status, setStatus] = useState('Idle.')
   const [healthJson, setHealthJson] = useState('No health response yet.')
   const [configSummary, setConfigSummary] = useState('No notification config fetched yet.')

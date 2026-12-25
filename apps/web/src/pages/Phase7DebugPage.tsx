@@ -95,7 +95,7 @@ function getNotificationPermissionState(): NotificationPermission | 'unsupported
 }
 
 export function Phase7DebugPage() {
-  const apiBaseUrl = useMemo(resolveApiBaseUrl, [])
+  const apiBaseUrl = useMemo(() => resolveApiBaseUrl(), [])
 
   const [email, setEmail] = useState('owner@gem.dev')
   const [password, setPassword] = useState('')
