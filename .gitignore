@@ -71,3 +71,9 @@ calendar-todo.txt
 
 # graphify knowledge graph (generated)
 graphify-out/
+
+# secrets
+*.pem
+*.key
+*.keystore
+*.jks
