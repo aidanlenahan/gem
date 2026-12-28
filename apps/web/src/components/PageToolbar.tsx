@@ -22,8 +22,8 @@ const PageToolbar = memo(function PageToolbar({ onReload, backTo, title, showBac
     if (onReload) {
       onReload()
     } else {
-      // Invalidate all queries so React Query refetches fresh data without a full page reload
-      qc.invalidateQueries()
+      // Only what this page is showing
+      void qc.refetchQueries({ type: 'active' })
     }
   }
 

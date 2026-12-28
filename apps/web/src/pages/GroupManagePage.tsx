@@ -176,8 +176,8 @@ export default function GroupManagePage() {
         setMemberActionMenuUserId(null)
       }
     }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
+    document.addEventListener('pointerdown', handleClickOutside)
+    return () => document.removeEventListener('pointerdown', handleClickOutside)
   }, [])
 
   // Close the tag action overlay when the user clicks anywhere outside it.
@@ -188,8 +188,8 @@ export default function GroupManagePage() {
         setTagDeleteConfirmId(null)
       }
     }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
+    document.addEventListener('pointerdown', handleClickOutside)
+    return () => document.removeEventListener('pointerdown', handleClickOutside)
   }, [])
 
   // --- Guards ---

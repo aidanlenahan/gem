@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
+import { XIcon } from './icons'
+import { useOutsidePointerDown } from '../hooks/useOutsidePointerDown'
 import {
   useNotificationInbox,
   useMarkNotificationRead,
@@ -31,21 +33,12 @@ export default function NotificationBell() {
   const markAllRead = useMarkAllNotificationsRead()
   const dismiss = useDismissNotification()
 
-  const allNotifications = data?.notifications ?? []
-  const unread = useMemo(() => allNotifications.filter((n) => !n.readAt), [allNotifications])
+  const unread = useMemo(() => (data?.notifications ?? []).filter((n) => !n.readAt), [data])
   const preview = unread.slice(0, PREVIEW_COUNT)
   const unreadCount = unread.length
   const hasMore = unread.length > PREVIEW_COUNT
 
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
-        setOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [])
+  useOutsidePointerDown(panelRef, () => setOpen(false), open)
 
   function handleClick(n: InboxNotification) {
     markRead.mutate(n.id)
@@ -73,7 +66,7 @@ export default function NotificationBell() {
 
       {/* Dropdown panel */}
       {open && (
-        <div className="absolute right-0 sm:right-auto sm:left-0 top-full mt-2 w-80 sm:w-96 bg-gray-900 border border-gray-800 rounded-2xl shadow-2xl z-50 flex flex-col">
+        <div className="fixed inset-x-2 top-[calc(env(safe-area-inset-top)+3.5rem)] max-h-[70dvh] overflow-y-auto overscroll-contain lg:absolute lg:inset-x-auto lg:left-0 lg:top-full lg:mt-2 lg:w-96 bg-gray-900 border border-gray-800 rounded-2xl shadow-2xl z-50 flex flex-col">
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-gray-800 shrink-0">
             <div className="flex items-center gap-2">
@@ -106,29 +99,24 @@ export default function NotificationBell() {
             ) : (
               <ul>
                 {preview.map((n) => (
-                  <li key={n.id} className="border-b border-gray-800 last:border-0">
+                  <li key={n.id} className="border-b border-gray-800 last:border-0 flex items-start hover:bg-gray-800 transition-colors group">
                     <button
                       onClick={() => handleClick(n)}
-                      className="w-full text-left px-4 py-3 hover:bg-gray-800 transition-colors group flex items-start gap-3"
+                      className="flex-1 min-w-0 text-left pl-4 py-3 flex items-start gap-3"
                     >
                       <span className="mt-1.5 w-2 h-2 rounded-full bg-indigo-500 shrink-0" aria-hidden="true" />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-white group-hover:text-indigo-300 leading-snug truncate">
-                          {n.title}
-                        </p>
-                        <p className="text-xs text-gray-400 mt-0.5 line-clamp-2 leading-relaxed">{n.body}</p>
-                        <p className="text-xs text-gray-600 mt-1">{timeAgo(n.createdAt)}</p>
-                      </div>
-                      {/* Delete × */}
-                      <button
-                        onClick={(e) => { e.stopPropagation(); dismiss.mutate(n.id) }}
-                        aria-label="Delete notification"
-                        className="shrink-0 p-0.5 text-gray-600 hover:text-gray-300 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity"
-                      >
-                        <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                      </button>
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-sm font-medium text-white group-hover:text-indigo-300 leading-snug truncate">{n.title}</span>
+                        <span className="text-xs text-gray-400 mt-0.5 line-clamp-2 leading-relaxed">{n.body}</span>
+                        <span className="block text-xs text-gray-600 mt-1">{timeAgo(n.createdAt)}</span>
+                      </span>
+                    </button>
+                    <button
+                      onClick={() => dismiss.mutate(n.id)}
+                      aria-label="Delete notification"
+                      className="shrink-0 h-11 w-11 flex items-center justify-center text-gray-600 hover:text-gray-300 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity"
+                    >
+                      <XIcon />
                     </button>
                   </li>
                 ))}

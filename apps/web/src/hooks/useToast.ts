@@ -35,11 +35,9 @@ export const useToastStore = create<ToastState>((set) => ({
   removeToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 }))
 
-export function useToast() {
-  const addToast = useToastStore((s) => s.addToast)
-  return {
-    success: (msg: string, opts?: { duration?: number }) => addToast('success', msg, opts?.duration),
-    error: (msg: string, opts?: { duration?: number }) => addToast('error', msg, opts?.duration),
-    info: (msg: string, opts?: { duration?: number }) => addToast('info', msg, opts?.duration),
-  }
-}
+const show = (type: ToastType) => (msg: string, opts?: { duration?: number }) =>
+  useToastStore.getState().addToast(type, msg, opts?.duration)
+
+export const toast = { success: show('success'), error: show('error'), info: show('info') }
+
+export const useToast = () => toast

@@ -345,7 +345,7 @@ export default function GroupsPage() {
                     {g.description && (
                       <p className="text-gray-400 text-sm mt-0.5 line-clamp-2">{g.description}</p>
                     )}
-                    <p className="mt-1.5 text-xs text-gray-500">{g._count?.memberships ?? 0} members</p>
+                    <p className="mt-1.5 text-xs text-gray-500">{g._count?.memberships ?? 0} {g._count?.memberships === 1 ? 'member' : 'members'}</p>
                   </div>
                 </Link>
               ))}

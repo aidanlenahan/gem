@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from '../lib/api'
 
@@ -121,6 +122,14 @@ export function useNotificationInbox() {
     refetchInterval: 30_000,
     staleTime: 15_000,
   })
+}
+
+/** Shows the number on the app's Home Screen icon. */
+export function useAppBadge(count: number) {
+  useEffect(() => {
+    if (!('setAppBadge' in navigator)) return
+    void (count > 0 ? navigator.setAppBadge(count) : navigator.clearAppBadge()).catch(() => {})
+  }, [count])
 }
 
 export function useMarkNotificationRead() {

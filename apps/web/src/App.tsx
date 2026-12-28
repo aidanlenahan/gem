@@ -8,6 +8,8 @@ import RootRedirect from './components/RootRedirect'
 import Layout from './components/Layout'
 import MarketingLayout from './components/MarketingLayout'
 import Seo from './components/Seo'
+import { PUSH_OFF_KEY } from './hooks/usePushDevice'
+import { subscribeThisDevice } from './lib/push'
 import { queryClient } from './lib/queryClient'
 
 // Wraps React.lazy so chunk-load failures never crash into the error boundary.
@@ -53,27 +55,24 @@ function lazyLoad<T extends ComponentType<any>>(factory: () => Promise<{ default
   )
 }
 
-// Auth pages share a chunk — they're always visited together (login → register → verify)
 const LoginPage = lazyLoad(() => import('./pages/LoginPage'))
-const RegisterPage = lazyLoad(() => import(/* webpackChunkName: "auth-pages" */ './pages/RegisterPage'))
-const VerifyEmailPage = lazyLoad(() => import(/* webpackChunkName: "auth-pages" */ './pages/VerifyEmailPage'))
-const ForgotPasswordPage = lazyLoad(() => import(/* webpackChunkName: "auth-pages" */ './pages/ForgotPasswordPage'))
-const ResetPasswordPage = lazyLoad(() => import(/* webpackChunkName: "auth-pages" */ './pages/ResetPasswordPage'))
-// Group pages share a chunk — navigation between them is predictable
+const RegisterPage = lazyLoad(() => import('./pages/RegisterPage'))
+const VerifyEmailPage = lazyLoad(() => import('./pages/VerifyEmailPage'))
+const ForgotPasswordPage = lazyLoad(() => import('./pages/ForgotPasswordPage'))
+const ResetPasswordPage = lazyLoad(() => import('./pages/ResetPasswordPage'))
 const GroupsPage = lazyLoad(() => import('./pages/GroupsPage'))
-const GroupPage = lazyLoad(() => import(/* webpackChunkName: "group-pages" */ './pages/GroupPage'))
-const GroupManagePage = lazyLoad(() => import(/* webpackChunkName: "group-pages" */ './pages/GroupManagePage'))
-const GroupStatsPage = lazyLoad(() => import(/* webpackChunkName: "group-pages" */ './pages/GroupStatsPage'))
-const GroupGalleryPage = lazyLoad(() => import(/* webpackChunkName: "group-pages" */ './pages/GroupGalleryPage'))
-const EventPage = lazyLoad(() => import(/* webpackChunkName: "group-pages" */ './pages/EventPage'))
-const CreateEventPage = lazyLoad(() => import(/* webpackChunkName: "group-pages" */ './pages/CreateEventPage'))
-const CreatePollPage = lazyLoad(() => import(/* webpackChunkName: "group-pages" */ './pages/CreatePollPage'))
-// Settings pages share a chunk
+const GroupPage = lazyLoad(() => import('./pages/GroupPage'))
+const GroupManagePage = lazyLoad(() => import('./pages/GroupManagePage'))
+const GroupStatsPage = lazyLoad(() => import('./pages/GroupStatsPage'))
+const GroupGalleryPage = lazyLoad(() => import('./pages/GroupGalleryPage'))
+const EventPage = lazyLoad(() => import('./pages/EventPage'))
+const CreateEventPage = lazyLoad(() => import('./pages/CreateEventPage'))
+const CreatePollPage = lazyLoad(() => import('./pages/CreatePollPage'))
 const SettingsPage = lazyLoad(() => import('./pages/SettingsPage'))
-const ProfilePage = lazyLoad(() => import(/* webpackChunkName: "settings-pages" */ './pages/ProfilePage'))
-const UserProfilePage = lazyLoad(() => import(/* webpackChunkName: "settings-pages" */ './pages/UserProfilePage'))
-const NotificationSettingsPage = lazyLoad(() => import(/* webpackChunkName: "settings-pages" */ './pages/NotificationSettingsPage'))
-const NotificationsPage = lazyLoad(() => import(/* webpackChunkName: "settings-pages" */ './pages/NotificationsPage'))
+const ProfilePage = lazyLoad(() => import('./pages/ProfilePage'))
+const UserProfilePage = lazyLoad(() => import('./pages/UserProfilePage'))
+const NotificationSettingsPage = lazyLoad(() => import('./pages/NotificationSettingsPage'))
+const NotificationsPage = lazyLoad(() => import('./pages/NotificationsPage'))
 const ChannelPage = lazyLoad(() => import('./pages/ChannelPage'))
 const Phase7DebugPage = import.meta.env.DEV ? lazy(() => import('./pages/Phase7DebugPage').then(m => ({ default: m.Phase7DebugPage }))) : null
 const Phase9DiagnosticsPage = import.meta.env.DEV ? lazy(() => import('./pages/Phase9DiagnosticsPage').then(m => ({ default: m.Phase9DiagnosticsPage }))) : null
@@ -88,17 +87,6 @@ const PrivacyPolicyPage = lazyLoad(() => import('./pages/PrivacyPolicyPage'))
 const TermsOfServicePage = lazyLoad(() => import('./pages/TermsOfServicePage'))
 const NotFoundPage = lazyLoad(() => import('./pages/NotFoundPage'))
 
-
-function urlBase64ToArrayBuffer(base64String: string): ArrayBuffer {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
-  const rawData = window.atob(base64)
-  const outputArray = new Uint8Array(rawData.length)
-  for (let i = 0; i < rawData.length; ++i) {
-    outputArray[i] = rawData.charCodeAt(i)
-  }
-  return outputArray.buffer
-}
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const isLoggedIn = useAuthStore((s) => s.user !== null)
@@ -143,7 +131,7 @@ export default function App() {
   useEffect(() => {
     if (!user) return
     if (!('Notification' in window) || !('serviceWorker' in navigator)) return
-    if (Notification.permission !== 'granted') return
+    if (Notification.permission !== 'granted' || localStorage.getItem(PUSH_OFF_KEY)) return
 
     // Skip if synced within 24 hours to avoid unnecessary API calls on every boot
     const SYNC_TTL_MS = 24 * 60 * 60 * 1000
@@ -167,29 +155,7 @@ export default function App() {
 
         if (!anyPushEnabled) return
 
-        const registration = await navigator.serviceWorker.ready
-        let subscription = await registration.pushManager.getSubscription()
-
-        if (!subscription) {
-          subscription = await registration.pushManager.subscribe({
-            userVisibleOnly: true,
-            applicationServerKey: urlBase64ToArrayBuffer(vapidPublicKey),
-          })
-        }
-
-        const subJson = subscription.toJSON()
-        if (!subJson.endpoint || !subJson.keys?.auth || !subJson.keys?.p256dh) return
-
-        await apiFetch('/notifications/subscribe', {
-          method: 'POST',
-          body: JSON.stringify({
-            endpoint: subJson.endpoint,
-            keys: {
-              auth: subJson.keys.auth,
-              p256dh: subJson.keys.p256dh,
-            },
-          }),
-        })
+        await subscribeThisDevice(vapidPublicKey)
         localStorage.setItem('gem:push-sync-at', String(Date.now()))
       } catch {
         // best-effort reconciliation; leave explicit errors to settings UI

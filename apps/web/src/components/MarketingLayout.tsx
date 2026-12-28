@@ -26,8 +26,8 @@ export default function MarketingLayout() {
         setUserMenuOpen(false)
       }
     }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
+    document.addEventListener('pointerdown', handler)
+    return () => document.removeEventListener('pointerdown', handler)
   }, [])
 
   const handleLogout = () => {
@@ -42,7 +42,7 @@ export default function MarketingLayout() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           {/* Logo */}
           <Link to="/home" className="flex items-center gap-2 shrink-0">
-            <img src="/favicon.png" alt="" className="w-6 h-6" />
+            <img src="/icon-192.png" alt="" className="w-6 h-6" />
             <span className="text-xl font-bold tracking-tight text-indigo-400">GEM</span>
           </Link>
 

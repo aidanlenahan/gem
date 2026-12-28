@@ -136,7 +136,7 @@ export default function DemoPage() {
         <div className="max-w-md w-full">
           <div className="bg-gray-900 border border-gray-800 rounded-2xl p-8 shadow-2xl">
             <div className="flex items-center gap-2 mb-6">
-              <img src="/favicon.png" alt="" className="w-8 h-8 rounded-lg" />
+              <img src="/icon-192.png" alt="" className="w-8 h-8 rounded-lg" />
               <span className="text-xl font-bold text-indigo-400">GEM Demo</span>
             </div>
 
@@ -194,7 +194,7 @@ export default function DemoPage() {
         <div className="bg-gray-900 border border-gray-800 rounded-2xl p-8 shadow-2xl">
           {/* Logo */}
           <div className="flex items-center gap-2 mb-6">
-            <img src="/favicon.png" alt="" className="w-8 h-8 rounded-lg" />
+            <img src="/icon-192.png" alt="" className="w-8 h-8 rounded-lg" />
             <span className="text-xl font-bold text-indigo-400">GEM Demo</span>
           </div>
 

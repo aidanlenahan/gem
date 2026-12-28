@@ -48,6 +48,68 @@ body {
 
 #root {
   width: 100%;
+  /* Installed on an iPhone, the page runs under the status bar and the notch */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
+/* iOS draws white status bar text over the page, so what's behind it is always dark */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 90;
+  height: env(safe-area-inset-top);
+  background: #030712;
+}
+
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* iOS zooms the page when a field with smaller text gets focus, and stays zoomed */
+@media (pointer: coarse) {
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+/* Taps should feel answered straight away */
+button,
+a,
+[role='button'],
+label {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+@media (hover: none) {
+  button:not(:disabled):active,
+  a:active {
+    opacity: 0.7;
+  }
+}
+
+.sheet-panel {
+  animation: sheet-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.dialog-panel,
+.dialog-backdrop {
+  animation: fade-in 0.15s ease-out;
+}
+
+@keyframes sheet-in {
+  from { transform: translateY(100%); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
 }
 
 h1,

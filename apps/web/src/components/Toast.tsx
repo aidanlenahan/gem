@@ -1,4 +1,5 @@
 import { useToastStore } from '../hooks/useToast'
+import { XIcon } from './icons'
 
 const typeClasses = {
   success: 'bg-green-900 border-green-700 text-green-200',
@@ -10,24 +11,28 @@ export default function ToastContainer() {
   const toasts = useToastStore((s) => s.toasts)
   const removeToast = useToastStore((s) => s.removeToast)
 
-  if (toasts.length === 0) return null
-
+  // The live region stays in the page so screen readers notice what's added to it
   return (
-    <div className="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm">
+    <div
+      role="status"
+      aria-live="polite"
+      className="fixed top-[calc(env(safe-area-inset-top)+4rem)] inset-x-3 sm:left-auto sm:right-4 sm:w-96 z-[100] flex flex-col gap-2 pointer-events-none"
+    >
       {toasts.map((toast) => (
         <div
           key={toast.id}
-          className={`px-4 py-3 rounded-xl border text-sm shadow-lg ${typeClasses[toast.type]}`}
+          role={toast.type === 'error' ? 'alert' : undefined}
+          className={`pl-4 pr-1 rounded-xl border text-sm shadow-lg pointer-events-auto flex items-center justify-between gap-2 ${typeClasses[toast.type]}`}
         >
-          <div className="flex items-center justify-between gap-3">
-            <span>{toast.message}</span>
-            <button
-              onClick={() => removeToast(toast.id)}
-              className="text-current opacity-60 hover:opacity-100"
-            >
-              x
-            </button>
-          </div>
+          <span className="py-3 min-w-0 break-words">{toast.message}</span>
+          <button
+            type="button"
+            onClick={() => removeToast(toast.id)}
+            aria-label="Dismiss"
+            className="h-11 w-11 shrink-0 flex items-center justify-center opacity-70 hover:opacity-100"
+          >
+            <XIcon />
+          </button>
         </div>
       ))}
     </div>

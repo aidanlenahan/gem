@@ -4,7 +4,13 @@ import { useAuthStore } from '../stores/authStore'
 import { useDemoStore } from '../stores/demoStore'
 import { useGroups } from '../hooks/useGroups'
 import type { GroupSummary } from '../hooks/useGroups'
+import { useAppBadge, useNotificationInbox } from '../hooks/useNotifications'
+import { useKeyboardVisible } from '../hooks/useMobile'
+import { useOutsidePointerDown } from '../hooks/useOutsidePointerDown'
+import { PUSH_OFF_KEY, usePushDevice } from '../hooks/usePushDevice'
 import { usePwaInstall } from '../hooks/usePwaInstall'
+import IosInstallSheet from './IosInstallSheet'
+import UpdatePrompt from './UpdatePrompt'
 import ToastContainer from './Toast'
 import Avatar from './Avatar'
 import NotificationBell from './NotificationBell'
@@ -18,16 +24,16 @@ const isPwa =
 
 export default function Layout() {
   const getIsDesktop = () =>
-    typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches
+    typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches
 
   const { user, logout } = useAuthStore()
   const { isDemoMode, endDemo } = useDemoStore()
   const navigate = useNavigate()
   const isChannelPage = !!useMatch('/groups/:groupId/channels/:channelId')
-  const onGroups = !!useMatch('/groups')
-  const onNotifications = !!useMatch('/notifications')
-  const onProfile = !!useMatch('/profile')
-  const onSettings = !!useMatch('/settings/*')
+  const keyboardVisible = useKeyboardVisible()
+  const { data: inbox } = useNotificationInbox()
+  const unread = inbox?.notifications.filter((n) => !n.readAt).length ?? 0
+  useAppBadge(unread)
   const { data: groups } = useGroups()
   const [isDesktop, setIsDesktop] = useState(getIsDesktop)
   const [sidebarOpen, setSidebarOpen] = useState(getIsDesktop)
@@ -45,9 +51,8 @@ export default function Layout() {
   const pwaInstall = usePwaInstall()
   const [showIosInstallModal, setShowIosInstallModal] = useState(false)
   const [authExpired, setAuthExpired] = useState(false)
-  const pushNotGranted =
-    typeof Notification !== 'undefined' && Notification.permission !== 'granted'
-  const showPushNudge = isPwa && pushNotGranted && !pushNudgeDismissed
+  const push = usePushDevice()
+  const showPushNudge = isPwa && !isDemoMode && push.status === 'off' && !pushNudgeDismissed && !localStorage.getItem(PUSH_OFF_KEY)
 
   const dismissPushNudge = () => {
     localStorage.setItem('pushNudgeDismissed', '1')
@@ -74,19 +79,10 @@ export default function Layout() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDemoMode])
 
-  // Close user menu on outside click
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
-        setUserMenuOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
+  useOutsidePointerDown(userMenuRef, () => setUserMenuOpen(false), userMenuOpen)
 
   useEffect(() => {
-    const mediaQuery = window.matchMedia('(min-width: 768px)')
+    const mediaQuery = window.matchMedia('(min-width: 1024px)')
 
     const syncSidebarState = (desktop: boolean) => {
       setIsDesktop(desktop)
@@ -139,7 +135,7 @@ export default function Layout() {
     <>
       <div className="p-4 border-b border-gray-800 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          {isDesktop && <img src="/favicon.png" alt="" className="w-8 h-8 rounded-lg shrink-0" />}
+          {isDesktop && <img src="/icon-192.png" alt="" className="w-8 h-8 rounded-lg shrink-0" />}
           <div>
             <NavLink to="/groups" className="text-xl font-bold text-indigo-400 hover:text-indigo-300 transition-colors">GEM</NavLink>
             <p className="text-xs text-gray-500 mt-1">Group Event Manager</p>
@@ -151,7 +147,7 @@ export default function Layout() {
           {!isDesktop && <button
             onClick={closeSidebar}
             aria-label="Close menu"
-            className="p-1 text-gray-400 hover:text-gray-100"
+            className="h-11 w-11 -mr-2 flex items-center justify-center text-gray-400 hover:text-gray-100"
           >
           <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -380,7 +376,7 @@ export default function Layout() {
       {/* Sidebar — controlled in JS for stable desktop visibility across reloads */}
       <aside
         aria-label="Sidebar navigation"
-        className={`${isDesktop ? 'static inset-auto left-auto shrink-0' : 'fixed inset-y-0 left-0'} z-30 w-64 flex flex-col bg-gray-900 border-r border-gray-800 transform transition-transform duration-200
+        className={`${isDesktop ? 'static inset-auto left-auto shrink-0' : 'fixed inset-y-0 left-0'} z-30 w-64 flex flex-col pt-safe pb-safe lg:p-0! bg-gray-900 border-r border-gray-800 transform transition-transform duration-200
           ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
           `}
       >
@@ -406,6 +402,7 @@ export default function Layout() {
           </header>
         )}
 
+        <UpdatePrompt />
         {isDemoMode && <DemoBanner />}
 
         {authExpired && (
@@ -433,18 +430,23 @@ export default function Layout() {
             Reconnected. Live updates are back online.
           </div>
         )}
-        {showPushNudge && (
+        {showPushNudge && !isChannelPage && (
           <div className="px-4 py-2 bg-indigo-950/80 border-b border-indigo-800 text-indigo-100 text-xs flex items-center gap-2">
             <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 shrink-0 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6 6 0 10-12 0v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
             </svg>
             <span className="flex-1">
-              Enable push notifications to get updates when the app is closed.{' '}
-              <NavLink to="/settings/notifications" className="underline font-medium hover:text-white">
-                Go to notification settings →
-              </NavLink>
+              Get notified while GEM is closed.
             </span>
-            <button onClick={dismissPushNudge} aria-label="Dismiss" className="p-1 text-indigo-400 hover:text-white shrink-0">
+            <button
+              type="button"
+              disabled={push.busy}
+              onClick={() => void push.turnOn()}
+              className="shrink-0 min-h-9 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium transition-colors"
+            >
+              Turn on
+            </button>
+            <button onClick={dismissPushNudge} aria-label="Dismiss" className="h-11 w-9 flex items-center justify-center text-indigo-400 hover:text-white shrink-0">
               <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -453,20 +455,20 @@ export default function Layout() {
         )}
 
         {/* PWA install nudge — shown on mobile browsers that haven't installed the app */}
-        {pwaInstall.showBanner && !isDemoMode && !showPushNudge && (
+        {pwaInstall.showBanner && !isDemoMode && !showPushNudge && !isChannelPage && (
           <div className="px-4 py-2 bg-gray-800/90 border-b border-gray-700 text-gray-100 text-xs flex items-center gap-2">
-            <img src="/favicon.png" alt="" className="w-5 h-5 shrink-0 rounded" />
+            <img src="/icon-192.png" alt="" className="w-5 h-5 shrink-0 rounded" />
             <span className="flex-1">Add GEM to your home screen for the best experience.</span>
             <button
               onClick={() => {
                 if (pwaInstall.isIOS) setShowIosInstallModal(true)
                 else pwaInstall.install()
               }}
-              className="shrink-0 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium transition-colors"
+              className="shrink-0 min-h-9 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium transition-colors"
             >
               Install
             </button>
-            <button onClick={pwaInstall.dismiss} aria-label="Dismiss" className="p-1 text-gray-400 hover:text-white shrink-0">
+            <button onClick={pwaInstall.dismiss} aria-label="Dismiss" className="h-11 w-9 flex items-center justify-center text-gray-400 hover:text-white shrink-0">
               <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -474,80 +476,23 @@ export default function Layout() {
           </div>
         )}
 
-        {/* iOS install instructions modal */}
         {showIosInstallModal && (
-          <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 pb-0"
-            onClick={() => setShowIosInstallModal(false)}
-          >
-            <div
-              className="w-full max-w-lg bg-gray-900 border border-gray-700 rounded-t-2xl p-6 pb-8"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between mb-5">
-                <div className="flex items-center gap-2">
-                  <img src="/favicon.png" alt="" className="w-8 h-8 rounded-xl" />
-                  <div>
-                    <p className="text-white font-semibold text-sm">Add GEM to Home Screen</p>
-                    <p className="text-gray-500 text-xs">gem.alenahan.net</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setShowIosInstallModal(false)}
-                  className="p-1.5 text-gray-400 hover:text-white rounded-full hover:bg-gray-800 transition-colors"
-                  aria-label="Close"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
-              </div>
-              <ol className="space-y-4">
-                <li className="flex items-start gap-3">
-                  <span className="shrink-0 w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center mt-0.5">1</span>
-                  <div>
-                    <p className="text-sm text-gray-200">Tap the <strong className="text-white">Share</strong> button in Safari's toolbar</p>
-                    <div className="mt-1.5 inline-flex items-center gap-1 px-2 py-1 bg-gray-800 rounded-lg">
-                      {/* iOS share icon */}
-                      <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-                      </svg>
-                      <span className="text-xs text-gray-300">Share</span>
-                    </div>
-                  </div>
-                </li>
-                <li className="flex items-start gap-3">
-                  <span className="shrink-0 w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center mt-0.5">2</span>
-                  <p className="text-sm text-gray-200">Scroll down and tap <strong className="text-white">Add to Home Screen</strong></p>
-                </li>
-                <li className="flex items-start gap-3">
-                  <span className="shrink-0 w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center mt-0.5">3</span>
-                  <p className="text-sm text-gray-200">Tap <strong className="text-white">Add</strong> in the top-right corner</p>
-                </li>
-              </ol>
-              <button
-                onClick={() => { setShowIosInstallModal(false); pwaInstall.dismiss() }}
-                className="mt-6 w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 rounded-xl text-sm transition-colors"
-              >
-                Got it
-              </button>
-            </div>
-          </div>
+          <IosInstallSheet onClose={() => setShowIosInstallModal(false)} onDone={pwaInstall.dismiss} />
         )}
 
-        <main className={`flex-1 min-w-0 min-h-0 overflow-x-hidden ${isChannelPage ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+        <main className={`flex-1 min-w-0 min-h-0 overflow-x-hidden ${isChannelPage ? 'overflow-hidden' : 'overflow-y-auto overscroll-contain'}`}>
           <Outlet />
         </main>
 
-        {/* Bottom tab bar — mobile, top-level screens only (deep pages keep their own back/composer UI) */}
-        {!isDesktop && (onGroups || onNotifications || onProfile || onSettings) && (
+        {/* Bottom tab bar on phones. Chat needs the room, and so does the keyboard. */}
+        {!isDesktop && !isChannelPage && !keyboardVisible && (
           <nav
             aria-label="Primary"
             className="shrink-0 grid grid-cols-4 bg-gray-900 border-t border-gray-800"
             style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
           >
             {[
-              { to: '/groups', label: 'Groups', d: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z', end: true },
+              { to: '/groups', label: 'Groups', d: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z', end: false },
               { to: '/notifications', label: 'Alerts', d: 'M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6 6 0 10-12 0v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9', end: true },
               { to: '/profile', label: 'Profile', d: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z', end: true },
               { to: '/settings', label: 'Settings', d: 'M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4', end: false },
@@ -560,9 +505,16 @@ export default function Layout() {
                   `flex flex-col items-center justify-center gap-0.5 min-h-[56px] text-[12px] font-medium transition-colors ${isActive ? 'text-indigo-400' : 'text-gray-400 hover:text-gray-200'}`
                 }
               >
-                <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75} aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" d={d} />
-                </svg>
+                <span className="relative">
+                  <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75} aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d={d} />
+                  </svg>
+                  {to === '/notifications' && unread > 0 && (
+                    <span className="absolute -top-1 -right-2 min-w-[1.1rem] h-[1.1rem] px-1 flex items-center justify-center rounded-full bg-red-500 text-white text-[0.65rem] font-bold leading-none">
+                      {unread > 99 ? '99+' : unread}
+                    </span>
+                  )}
+                </span>
                 {label}
               </NavLink>
             ))}
