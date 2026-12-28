@@ -9,7 +9,7 @@ import './index.css'
 import App from './App.tsx'
 import ErrorBoundary from './components/ErrorBoundary.tsx'
 import { initTheme } from './hooks/useTheme'
-import { registerBestServiceWorker } from './lib/serviceWorker'
+import { registerBestServiceWorker, watchForUpdates } from './lib/serviceWorker'
 import { reportClientError } from './lib/reportClientError'
 
 // Apply theme immediately to prevent flash of wrong theme on load
@@ -98,6 +98,7 @@ async function registerServiceWorker() {
 
   try {
     const registration = await registerBestServiceWorker()
+    watchForUpdates(registration)
     console.info(`Service worker registered from ${registration.scope}.`)
   } catch (error) {
     console.error('Service worker registration failed:', error)

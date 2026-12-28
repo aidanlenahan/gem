@@ -23,15 +23,16 @@ export default defineConfig({
     },
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       injectRegister: false,
       strategies: 'injectManifest',
       srcDir: 'src',
       filename: 'sw.ts',
       injectManifest: {
-        globIgnores: ['**/sw-dev.js'],
+        globPatterns: ['**/*.{js,css,html}', '**/*-latin-*.woff2', 'icon-192.png'],
+        // Pages almost nobody opens load when they're needed
+        globIgnores: ['**/sw-dev.js', '**/DeveloperPage-*', '**/UpdatesPage-*'],
       },
-      includeAssets: ['favicon.svg', 'icons.svg'],
       devOptions: {
         enabled: true,
         type: 'module',
@@ -43,49 +44,16 @@ export default defineConfig({
         theme_color: '#030712',
         background_color: '#030712',
         display: 'standalone',
+        id: '/',
         start_url: '/',
         icons: [
-          {
-            src: '/favicon.png',
-            sizes: '500x500',
-            type: 'image/png',
-            purpose: 'any maskable',
-          },
-          {
-            src: '/favicon.svg',
-            sizes: 'any',
-            type: 'image/svg+xml',
-          },
+          { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
-      },
-      workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg}', '**/*-latin-*.woff2'],
-        additionalManifestEntries: [{ url: '/offline.html', revision: null }],
-        // P4: API and WebSocket traffic must never be served from the cache.
-        // Without this a second user on a shared device could see the prior
-        // user's data briefly before fresh network requests complete.
-        runtimeCaching: [
-          {
-            urlPattern: /\/api\//,
-            handler: 'NetworkOnly' as const,
-          },
-          {
-            urlPattern: /^wss?:\/\//,
-            handler: 'NetworkOnly' as const,
-          },
-          // User-uploaded images from the same origin: serve stale while revalidating in background.
-          // Safe because images are content-addressed (URL changes on update).
-          {
-            urlPattern: /\/uploads\/.*\.(jpe?g|png|gif|webp|avif|heic|heif)(\?.*)?$/i,
-            handler: 'StaleWhileRevalidate' as const,
-            options: {
-              cacheName: 'gem-images',
-              expiration: {
-                maxEntries: 200,
-                maxAgeSeconds: 7 * 24 * 60 * 60, // 7 days
-              },
-            },
-          },
+        shortcuts: [
+          { name: 'My groups', url: '/groups' },
+          { name: 'Notifications', url: '/notifications' },
         ],
       },
     }),
@@ -108,7 +76,6 @@ export default defineConfig({
     // reference them in the bundle, so they are not publicly accessible via DevTools.
     sourcemap: 'hidden',
     rollupOptions: {
-      treeshake: { moduleSideEffects: false },
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return

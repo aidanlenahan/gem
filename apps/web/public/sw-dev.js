@@ -47,8 +47,8 @@ self.addEventListener('push', function (event) {
   event.waitUntil(
     self.registration.showNotification(title, {
       body: body,
-      icon: '/favicon.svg',
-      badge: '/favicon.svg',
+      icon: '/icon-192.png',
+      badge: '/badge-96.png',
       data: { url: url || (eventId ? '/events/' + eventId : '/') },
     })
   );

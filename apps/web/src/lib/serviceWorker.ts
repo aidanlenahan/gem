@@ -114,3 +114,41 @@ export async function registerBestServiceWorker() {
     `Unable to register a valid service worker script. ${errors.join(' | ')}`
   )
 }
+
+let waiting: ServiceWorker | null = null
+const listeners = new Set<() => void>()
+
+/** For useSyncExternalStore: is a new version downloaded and ready to switch to? */
+export const updateReady = {
+  subscribe(listener: () => void) {
+    listeners.add(listener)
+    return () => { listeners.delete(listener) }
+  },
+  get: () => waiting !== null,
+}
+
+/** Notices new versions, including while the installed app stays open for days. */
+export function watchForUpdates(registration: ServiceWorkerRegistration) {
+  const announce = (worker: ServiceWorker | null) => {
+    // The very first install has nothing to update from
+    if (!worker || !navigator.serviceWorker.controller) return
+    waiting = worker
+    listeners.forEach((listener) => listener())
+  }
+  announce(registration.waiting)
+  registration.addEventListener('updatefound', () => {
+    const worker = registration.installing
+    worker?.addEventListener('statechange', () => {
+      if (worker.state === 'installed') announce(worker)
+    })
+  })
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') registration.update().catch(() => {})
+  })
+}
+
+export function applyUpdate() {
+  if (!waiting) return
+  navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload(), { once: true })
+  waiting.postMessage({ type: 'SKIP_WAITING' })
+}
