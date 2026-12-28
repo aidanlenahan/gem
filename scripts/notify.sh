@@ -15,7 +15,7 @@
 #
 # Set NOTIFY_SEND=0 before exiting to suppress the email (e.g. user aborted).
 
-NOTIFY_RECIPIENTS=("awood4555@gmail.com" "aidanlenahan@gmail.com")
+NOTIFY_RECIPIENTS=()   # from ERROR_ALERT_EMAILS in the env file
 NOTIFY_SEND=1
 NOTIFY_LABEL="unknown"
 
@@ -156,6 +156,12 @@ _gem_notify_send() {
   local log_lines; log_lines="$(wc -l < "$_GEM_NOTIFY_LOG" 2>/dev/null || echo '?')"
   local log_bytes; log_bytes="$(wc -c < "$_GEM_NOTIFY_LOG" 2>/dev/null || echo '?')"
 
+  if [[ "${#NOTIFY_RECIPIENTS[@]}" -eq 0 ]]; then
+    printf "\n[notify] WARNING: ERROR_ALERT_EMAILS is not set — email not sent.\n"
+    rm -f "$_GEM_NOTIFY_LOG"
+    return 0
+  fi
+
   # ── Load SMTP ──
   if ! _notify_load_smtp; then
     printf "\n[notify] WARNING: No SMTP config found — email not sent.\n"
@@ -281,6 +287,12 @@ setup_notifications() {
   local label="${2:-Script}"
 
   _GEM_NOTIFY_ENV="$env_file"
+  local f to=""
+  for f in "$env_file" /etc/gem/gem-api.env /etc/gem/gem-api-dev.env; do
+    [[ -z "$to" && -r "$f" ]] || continue
+    to="$(grep -E '^ERROR_ALERT_EMAILS=' "$f" | head -1 | cut -d= -f2- | tr -d "\"' " || true)"
+  done
+  IFS=, read -r -a NOTIFY_RECIPIENTS <<< "$to"
   NOTIFY_LABEL="$label"
   _GEM_NOTIFY_T0=$(date +%s)
   _GEM_NOTIFY_LOG=$(mktemp /tmp/gem-deploy-XXXXXX.log)
@@ -296,7 +308,7 @@ setup_notifications() {
   printf "[notify]   GEM Deploy  : %s\n"   "$NOTIFY_LABEL"
   printf "[notify]   Started at  : %s\n"   "$(date '+%Y-%m-%d %H:%M:%S %Z')"
   printf "[notify]   Log file    : %s\n"   "$_GEM_NOTIFY_LOG"
-  printf "[notify]   Email to    : %s\n"   "${NOTIFY_RECIPIENTS[*]}"
+  printf "[notify]   Email to    : %s\n"   "${NOTIFY_RECIPIENTS[*]:-nobody (ERROR_ALERT_EMAILS is not set)}"
   printf "[notify]   Branch      : %s\n"   "$(git -C /var/www/gem rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
   printf "[notify]   Commit      : %s  %s\n" \
     "$(git -C /var/www/gem rev-parse --short HEAD 2>/dev/null || echo unknown)" \

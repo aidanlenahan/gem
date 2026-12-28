@@ -11,7 +11,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-CF_ACCOUNT_ID="fe80ca345dc6e865ec7d582bd3264337"
+# shellcheck source=preflight.sh
+source scripts/preflight.sh
+CF_ACCOUNT_ID="$(preflight_env_value CLOUDFLARE_ACCOUNT_ID /etc/gem/gem-api.env)"
 PAGES_PROJECT="gem"
 TOKEN_FILE="/etc/gem/cloudflare-pages.token"
 API="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/pages/projects/$PAGES_PROJECT"

@@ -16,6 +16,18 @@ _preflight_fail() {
   exit 1
 }
 
+# Prints KEY's value from the first of these env files that has it.
+preflight_env_value() {
+  local key="$1" file value
+  shift
+  for file in "$@"; do
+    value="$(grep -E "^${key}=" "$file" 2>/dev/null | head -1 | cut -d= -f2- | tr -d "\"' ")"
+    [[ -n "$value" ]] && { echo "$value"; return 0; }
+  done
+  echo "ERROR: $key is missing from: $*" >&2
+  return 1
+}
+
 preflight_clean_tree() {
   if [[ "${GEM_ALLOW_DIRTY:-}" == "1" ]]; then
     echo "WARNING: GEM_ALLOW_DIRTY=1, deploying with uncommitted changes" >&2

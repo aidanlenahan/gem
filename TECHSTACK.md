@@ -60,7 +60,7 @@
 - Deploy: `npm run deploy:prod` / `npm run deploy:dev` build both apps, run migrations, restart the API, then publish the web build with `wrangler pages deploy` (token in `/etc/gem/cloudflare-pages.token`). Prod keeps the last 5 API builds in `apps/api/releases/`.
 - Rollback: `scripts/rollback-prod.sh web|api|both` — web rolls back to the previous Pages deployment, API restores the previous build and restarts.
 - Database: one Postgres 16 container with `gem_prod` (role `gem_prod_app`) and `gem_staging` (role `gem_staging_app`). Both roles are non-superuser and can connect only to their own database; `gem` stays as the admin superuser. Set up by `scripts/setup/split-db-roles.sh`.
-- Backups: nightly `pg_dump` to `backups/` (user crontab, 14 kept). Off-site restic-to-R2 script (`scripts/offsite-backup.sh`) is ready but not active until R2 is enabled.
+- Backups: nightly `pg_dump` to `backups/` (`scripts/nightly-db-backup.sh`, 14 kept; the script says how to switch from the user crontab to the systemd timer in `infra/systemd`). Off-site restic-to-R2 script (`scripts/offsite-backup.sh`) is ready but not active until R2 is enabled.
 - Sentry environments come from `APP_ENV` (`production` / `staging`).
 - CI (GitHub Actions): `Security` (typecheck, lint, tests, build, npm audit, TruffleHog, Semgrep; emails results through Cloudflare Email Sending), `CodeQL`, `Dependency Review` on PRs, and `Release` (creates the GitHub release when a `v*` tag is pushed)
 - Redis and MinIO run in local Docker alongside Postgres (`infra/docker-compose.yml`)

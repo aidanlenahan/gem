@@ -7,7 +7,6 @@ set -euo pipefail
 PROD_ENV_FILE="/etc/gem/gem-api.env"
 PAGES_TOKEN_FILE="/etc/gem/cloudflare-pages.token"
 PAGES_PROJECT="gem"
-CF_ACCOUNT_ID="fe80ca345dc6e865ec7d582bd3264337"
 PROD_API_URL="https://api-gem.alenahan.net"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -25,6 +24,7 @@ if [[ ! -f "$PROD_ENV_FILE" ]]; then
   echo "ERROR: $PROD_ENV_FILE not found."
   exit 1
 fi
+CF_ACCOUNT_ID="$(preflight_env_value CLOUDFLARE_ACCOUNT_ID "$PROD_ENV_FILE")"
 
 # ── 2. Confirm ───────────────────────────────────────────────────────────────
 echo ""
@@ -63,7 +63,9 @@ git  log --oneline -5
 
 # ── 6. Install dependencies ──────────────────────────────────────────────────
 log "Installing dependencies"
-npm install
+# --no-save: install what the lockfile says and never rewrite it. Not `npm ci`,
+# which first deletes the node_modules the running API is using.
+npm install --no-save
 
 # ── 7. Prisma client → API → web ─────────────────────────────────────────────
 # Generate first so the API compiles against the current schema. Each env
@@ -97,6 +99,13 @@ VITE_API_BASE_URL="$PROD_API_URL" \
 find apps/web/dist-prod -name '*.map' -type f -delete
 
 # ── 8. Migrations ────────────────────────────────────────────────────────────
+# Files can change while the build runs. Check that what was built is still
+# exactly the commit now, before the first step that can't be undone: stopping
+# after the migrations would leave the old code on the new database.
+{ set +x; } 2>/dev/null
+preflight_clean_tree
+set -x
+
 # Tracing is paused here: DATABASE_URL contains the DB password and would
 # otherwise be printed into the emailed deploy log.
 log "Running database migrations (prod)"
@@ -107,11 +116,6 @@ unset _db_url
 set -x
 
 # ── 9. Restart prod services ─────────────────────────────────────────────────
-# Files can change while the build runs; make sure what was built is still
-# exactly the commit before anything restarts.
-{ set +x; } 2>/dev/null
-preflight_clean_tree
-set -x
 log "Restarting prod API"
 sudo systemctl restart gem-api
 
