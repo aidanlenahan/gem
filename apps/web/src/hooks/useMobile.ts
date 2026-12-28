@@ -25,100 +25,33 @@ export function useKeyboardVisible(): boolean {
   return visible
 }
 
-interface LongPressHandlers {
-  onTouchStart: (e: React.TouchEvent) => void
-  onTouchEnd: (e: React.TouchEvent) => void
-  onTouchMove: (e: React.TouchEvent) => void
-  onContextMenu: (e: React.MouseEvent) => void
-}
-
 /**
- * Returns a set of touch event handlers that fire `onLongPress` after the
- * finger has been held down for `ms` milliseconds without moving.  Scrolling
- * (onTouchMove) cancels the timer so lists remain scrollable.
- *
- * Not a React hook — safe to call inside .map() callbacks.
+ * iOS lets you drag the whole page up while the keyboard is open, which shows a
+ * blank gap underneath. This blocks upward drags that start outside a scrollable
+ * area. Downward drags stay allowed so the page can always be pulled back.
  */
-export function createLongPressHandlers(
-  onLongPress: () => void,
-  ms = 500,
-): LongPressHandlers {
-  let timerId: ReturnType<typeof setTimeout> | null = null
-  let moved = false
-
-  return {
-    onTouchStart: () => {
-      moved = false
-      timerId = setTimeout(() => { if (!moved) onLongPress() }, ms)
-    },
-    onTouchEnd: () => {
-      if (timerId !== null) { clearTimeout(timerId); timerId = null }
-    },
-    onTouchMove: () => {
-      moved = true
-      if (timerId !== null) { clearTimeout(timerId); timerId = null }
-    },
-    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
-  }
-}
-
-interface SwipeRevealHandlers {
-  onTouchStart: (e: React.TouchEvent) => void
-  onTouchEnd: (e: React.TouchEvent) => void
-  onTouchMove: (e: React.TouchEvent) => void
-}
-
-/**
- * Returns touch handlers that detect a right-swipe on the element and call
- * `onReveal` when the finger travels > `threshold` px horizontally.  The
- * element slides with the finger via direct DOM style manipulation (no React
- * re-renders) and springs back on release.  Vertical scrolls are detected
- * early and ignored so normal list scrolling is unaffected.
- *
- * Not a React hook — safe to call inside .map() callbacks.
- */
-export function createSwipeRevealHandlers(
-  onReveal: () => void,
-  threshold = 70,
-): SwipeRevealHandlers {
-  let startX = 0
-  let startY = 0
-  let maxDx = 0
-  let intent: 'unknown' | 'swipe' | 'scroll' = 'unknown'
-  let el: HTMLElement | null = null
-
-  return {
-    onTouchStart: (e: React.TouchEvent) => {
-      startX = e.touches[0].clientX
+export function useNoStrayPanning() {
+  useEffect(() => {
+    let startY = 0
+    let inScroller = false
+    const onStart = (e: TouchEvent) => {
       startY = e.touches[0].clientY
-      maxDx = 0
-      intent = 'unknown'
-      el = e.currentTarget as HTMLElement
-    },
-    onTouchMove: (e: React.TouchEvent) => {
-      if (!el) return
-      const dx = e.touches[0].clientX - startX
-      const dy = Math.abs(e.touches[0].clientY - startY)
-
-      if (intent === 'unknown') {
-        if (dy > 8) { intent = 'scroll'; return }
-        if (dx > 8) intent = 'swipe'
-        else return
+      inScroller = false
+      for (let el = e.target as Element | null; el && el !== document.documentElement; el = el.parentElement) {
+        if (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY)) {
+          inScroller = true
+          return
+        }
       }
-      if (intent !== 'swipe') return
-
-      if (dx > 0 && dx <= 100) {
-        maxDx = Math.max(maxDx, dx)
-        el.style.transform = `translateX(${dx}px)`
-        el.style.transition = 'none'
-      }
-    },
-    onTouchEnd: (_e: React.TouchEvent) => {
-      if (!el) return
-      el.style.transition = 'transform 0.25s cubic-bezier(0.25, 0.46, 0.45, 0.94)'
-      el.style.transform = 'translateX(0)'
-      if (intent === 'swipe' && maxDx >= threshold) onReveal()
-      el = null
-    },
-  }
+    }
+    const onMove = (e: TouchEvent) => {
+      if (!inScroller && e.cancelable && e.touches[0].clientY <= startY) e.preventDefault()
+    }
+    document.addEventListener('touchstart', onStart, { passive: true })
+    document.addEventListener('touchmove', onMove, { passive: false })
+    return () => {
+      document.removeEventListener('touchstart', onStart)
+      document.removeEventListener('touchmove', onMove)
+    }
+  }, [])
 }
