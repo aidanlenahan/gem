@@ -3,6 +3,7 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import PageToolbar from '../components/PageToolbar'
 import { useCreateEvent } from '../hooks/useEvents'
 import { useGroupTags } from '../hooks/useGroups'
+import { usePlaceAutocomplete } from '../hooks/usePlaceAutocomplete'
 import { useToast } from '../hooks/useToast'
 import DurationPicker from '../components/DurationPicker'
 import DateTimePicker from '../components/DateTimePicker'
@@ -51,44 +52,7 @@ export default function CreateEventPage() {
   const tags = tagsData?.tags ?? []
   const { data: templatesData } = useGroupEventTemplates(groupId!)
 
-  useEffect(() => {
-    const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined
-    if (!apiKey) return
-
-    function initAutocomplete() {
-      const input = locationInputRef.current
-      if (!input) return
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const g = (window as any).google
-      if (!g?.maps?.places) return
-      const autocomplete = new g.maps.places.Autocomplete(input, { types: ['establishment', 'geocode'] })
-      autocomplete.addListener('place_changed', () => {
-        const place = autocomplete.getPlace()
-        setLocation(place.formatted_address || place.name || '')
-      })
-    }
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    if ((window as any).google?.maps?.places) {
-      initAutocomplete()
-      return
-    }
-
-    if (document.querySelector('script[data-gmaps]')) {
-      window.addEventListener('gmaps:ready', initAutocomplete, { once: true })
-      return
-    }
-
-    const script = document.createElement('script')
-    script.dataset.gmaps = '1'
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}&libraries=places`
-    script.async = true
-    script.onload = () => {
-      window.dispatchEvent(new Event('gmaps:ready'))
-      initAutocomplete()
-    }
-    document.head.appendChild(script)
-  }, [])
+  usePlaceAutocomplete(locationInputRef, setLocation)
 
   if (!groupId) {
     return <div className="p-6 text-gray-400">Missing group id</div>

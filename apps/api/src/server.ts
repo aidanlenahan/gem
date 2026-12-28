@@ -843,7 +843,7 @@ const updateEventParamsSchema = z.object({
 
 const updateEventBodySchema = z.object({
   title: schemas.title.optional(),
-  details: schemas.details,
+  details: schemas.details.nullable(),
   dateTime: schemas.dateTime.optional(),
   endsAt: z.string().datetime().nullable().optional(),
   isPrivate: z.boolean().optional(),

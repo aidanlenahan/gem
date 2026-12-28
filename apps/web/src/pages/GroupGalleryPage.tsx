@@ -3,7 +3,6 @@ import { useParams, Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { useGroup, useGroupMembers, useGroupPhotosInfinite } from '../hooks/useGroups'
 import { MediaLightbox } from '../components/MediaLightbox'
-import type { LightboxMedia } from '../components/MediaLightbox'
 import { apiFetch } from '../lib/api'
 import { useAuthStore } from '../stores/authStore'
 import PageToolbar from '../components/PageToolbar'
@@ -46,20 +45,6 @@ export default function GroupGalleryPage() {
   }, [group?.name])
 
   const photos = photosPages?.pages.flatMap((p) => p.media) ?? []
-
-  const lightboxMedia: LightboxMedia[] = photos.map((m) => ({
-    id: m.id,
-    url: m.url,
-    filename: m.filename,
-    sizeBytes: m.sizeBytes,
-    mimeType: m.mimeType,
-    width: m.width,
-    height: m.height,
-    exifData: m.exifData,
-    caption: m.caption ?? null,
-    createdAt: m.createdAt,
-    uploader: m.uploader,
-  }))
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-6">
@@ -120,7 +105,7 @@ export default function GroupGalleryPage() {
                 className="group relative w-full overflow-hidden rounded-lg bg-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 break-inside-avoid block"
               >
                 <img
-                  src={photo.url}
+                  src={photo.thumbUrl ?? photo.url}
                   alt={photo.filename}
                   className="w-full object-cover transition-transform duration-200 group-hover:scale-105 block"
                   loading="lazy"
@@ -158,9 +143,9 @@ export default function GroupGalleryPage() {
         </>
       )}
 
-      {lightboxIndex !== null && lightboxMedia.length > 0 && (
+      {lightboxIndex !== null && photos.length > 0 && (
         <MediaLightbox
-          media={lightboxMedia}
+          media={photos}
           initialIndex={lightboxIndex}
           onClose={() => setLightboxIndex(null)}
           currentUserId={currentUser?.id}

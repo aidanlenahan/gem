@@ -28,12 +28,11 @@ export default function DateTimePicker({ value, onChange, required, disabled, cl
     if (!value || !value.includes('T')) return { datePart: '', hour: 9, minute: 0 }
     const [d, t] = value.split('T')
     const [h, m] = t.split(':').map(Number)
-    // Snap minute to nearest valid option
-    const snapped = [0, 15, 30, 45].reduce((prev, curr) =>
-      Math.abs(curr - m) < Math.abs(prev - m) ? curr : prev
-    )
-    return { datePart: d, hour: h, minute: snapped }
+    return { datePart: d, hour: h, minute: m }
   }, [value])
+
+  // A time set elsewhere (an import, say) can be off the quarter hour
+  const minutes = MINUTES.includes(pad(minute)) ? MINUTES : [...MINUTES, pad(minute)].sort()
 
   const today = () => {
     const d = new Date()
@@ -78,7 +77,7 @@ export default function DateTimePicker({ value, onChange, required, disabled, cl
         onChange={(e) => emit(datePart, hour, Number(e.target.value))}
         className={`${inputClass} px-2 py-3 text-sm`}
       >
-        {MINUTES.map((m) => (
+        {minutes.map((m) => (
           <option key={m} value={Number(m)}>
             :{m}
           </option>
