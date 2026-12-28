@@ -51,6 +51,11 @@ const SendMessageSchema = z.object({
   replyToId: z.string().min(1).nullable().optional(),
 }).strict();
 
+const ViewingSchema = z.object({
+  channelId: z.string().min(1),
+  visible: z.boolean(),
+}).strict();
+
 const ChannelIdSchema = z.string().min(1);
 
 // ---------------------------------------------------------------------------
@@ -121,7 +126,7 @@ export function removeUserFromChannels(
 ) {
   if (!io || channelIds.length === 0) return;
   const target = io.in(userRoom(userId));
-  target.socketsLeave(channelIds.map((id) => `channel:${id}`));
+  target.socketsLeave(channelIds.flatMap((id) => [`channel:${id}`, viewingRoom(id)]));
   for (const channelId of channelIds) target.emit("channel:removed", { channelId });
 }
 
@@ -133,6 +138,18 @@ export function disconnectUser(io: SocketIOServer | undefined, userId: string) {
 /** Closes the connections opened with one access token. */
 export function disconnectSession(io: SocketIOServer | undefined, token: string) {
   io?.in(sessionRoom(token)).disconnectSockets(true);
+}
+
+const viewingRoom = (channelId: string) => `viewing:${channelId}`;
+
+/** People with this channel open on screen right now. */
+export async function getUserIdsViewingChannel(
+  io: SocketIOServer | undefined,
+  channelId: string
+): Promise<Set<string>> {
+  if (!io) return new Set();
+  const sockets = await io.in(viewingRoom(channelId)).fetchSockets();
+  return new Set(sockets.map((s) => (s.data as { userId: string }).userId));
 }
 
 // ---------------------------------------------------------------------------
@@ -235,7 +252,18 @@ export function createChatServer(
       if (!parsed.success) return;
       const channelId = parsed.data;
       socket.leave(`channel:${channelId}`);
+      socket.leave(viewingRoom(channelId));
       socket.emit("left:channel", { channelId });
+    });
+
+    // -- channel:viewing ------------------------------------------------
+    // The app reports whether the channel is on screen, so we don't push what's being read
+    socket.on("channel:viewing", (data: unknown) => {
+      const parsed = ViewingSchema.safeParse(data);
+      if (!parsed.success) return;
+      const { channelId, visible } = parsed.data;
+      if (visible && socket.rooms.has(`channel:${channelId}`)) void socket.join(viewingRoom(channelId));
+      else void socket.leave(viewingRoom(channelId));
     });
 
     // -- channel:message:send -------------------------------------------

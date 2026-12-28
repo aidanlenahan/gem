@@ -107,6 +107,7 @@ import {
   checkStorage,
   HealthStatus,
 } from "./lib/health.js";
+import { createNotificationFanout, pushToDevices, type NotificationFanoutJobData } from "./jobs/notifications.js";
 import { createChatServer, disconnectSession, disconnectUser, removeUserFromChannels } from "./lib/chat.js";
 import { registerPollRoutes } from "./routes/polls.js";
 import type { Server as SocketIOServer } from "socket.io";
@@ -117,8 +118,6 @@ let chatIo: SocketIOServer | undefined;
 import {
   buildNotificationEmail,
   configureWebPushFromEnv,
-  isWebPushConfigured,
-  sendPushNotification,
 } from "./lib/notifications.js";
 import { deliverEmail, escapeHtml, getMailProvider, isMailConfigured, sendTransactionalEmail, verifyMailTransporter } from "./lib/mailer.js";
 import { buildGoogleCalendarLink, buildIcsCalendar } from "./lib/calendar.js";
@@ -223,291 +222,10 @@ const calendarSyncQueue = new Queue<CalendarSyncJobData>("calendar-sync", {
   },
 });
 
+const fanOutNotification = createNotificationFanout({ prisma, log: () => app.log, io: () => chatIo });
 const notificationWorker = new Worker<NotificationFanoutJobData>(
   "notification-fanout",
-  async (job) => {
-    const data = job.data;
-
-    if (data.type !== "event_start" && data.type !== "mention" && data.eventId) {
-      const evt = await prisma.event.findUnique({
-        where: { id: data.eventId },
-        select: { dateTime: true },
-      });
-      if (evt && evt.dateTime < new Date()) {
-        return;
-      }
-    }
-
-    // event_start: resolve recipients from yes-RSVPers, filtered by their chosen reminder offset
-    if (data.type === "event_start" && data.eventId) {
-      const firedOffset = data.reminderOffsetMinutes ?? 15;
-
-      const yesRsvps = await prisma.rSVP.findMany({
-        where: { eventId: data.eventId, status: "yes" },
-        select: { userId: true },
-      });
-      const rsvpUserIds = yesRsvps.map((r) => r.userId);
-      if (rsvpUserIds.length === 0) return;
-
-      const users = await prisma.user.findMany({
-        where: { id: { in: rsvpUserIds } },
-        select: { id: true, email: true },
-      });
-
-      // Batch-fetch all prefs and subscriptions — avoids N×3 findUnique calls in the loop
-      const [eventStartPrefs, eventStartSubs] = await Promise.all([
-        prisma.userNotificationPreference.findMany({
-          where: { userId: { in: rsvpUserIds }, type: "event_start" },
-        }),
-        prisma.notificationSubscription.findMany({
-          where: { userId: { in: rsvpUserIds } },
-        }),
-      ]);
-      const eventStartPrefsMap = new Map<string, Map<string, typeof eventStartPrefs[0]>>();
-      for (const pref of eventStartPrefs) {
-        if (!eventStartPrefsMap.has(pref.userId)) eventStartPrefsMap.set(pref.userId, new Map());
-        eventStartPrefsMap.get(pref.userId)!.set(pref.channel, pref);
-      }
-      const eventStartSubsMap = new Map(eventStartSubs.map((s) => [s.userId, s]));
-
-      for (const user of users) {
-        const pushPref = eventStartPrefsMap.get(user.id)?.get("push");
-        const emailPref = eventStartPrefsMap.get(user.id)?.get("email");
-        const inAppPref = eventStartPrefsMap.get(user.id)?.get("in_app");
-
-        // Default: enabled at 15 min for all channels
-        const pushEnabled = (pushPref ? pushPref.enabled : true) && (pushPref?.reminderOffsetMinutes ?? 15) === firedOffset;
-        const emailEnabled = (emailPref ? emailPref.enabled : true) && (emailPref?.reminderOffsetMinutes ?? 15) === firedOffset;
-        const inAppEnabled = (inAppPref ? inAppPref.enabled : true) && (inAppPref?.reminderOffsetMinutes ?? 15) === firedOffset;
-
-        if (!pushEnabled && !emailEnabled && !inAppEnabled) continue;
-
-        try {
-          if (inAppEnabled) {
-            await prisma.notificationEvent.create({
-              data: {
-                type: data.type,
-                recipientId: user.id,
-                eventId: data.eventId,
-                title: data.title,
-                body: data.body,
-                url: data.url ?? null,
-                sentAt: new Date(),
-              },
-            });
-          }
-        } catch (error) {
-          const message = (error as Error).message || "";
-          // A queued fanout can outlive event or recipient deletion; skip stale FK writes
-          // instead of failing the job (retries would re-insert duplicates for prior users).
-          if (
-            message.includes("NotificationEvent_eventId_fkey") ||
-            message.includes("NotificationEvent_recipientId_fkey")
-          ) {
-            app.log.warn(
-              { eventId: data.eventId, recipientId: user.id },
-              "Skipping notificationEvent insert for deleted event or recipient"
-            );
-            continue;
-          }
-          throw error;
-        }
-
-        if (pushEnabled) {
-          const subscription = eventStartSubsMap.get(user.id);
-          if (subscription && isWebPushConfigured()) {
-            try {
-              await sendPushNotification(
-                { endpoint: subscription.endpoint, authSecret: subscription.authSecret, p256dh: subscription.p256dh },
-                { title: data.title, body: data.body, url: data.url, eventId: data.eventId, type: data.type }
-              );
-            } catch (error) {
-              const statusCode = (error as { statusCode?: number }).statusCode;
-              if (statusCode === 404 || statusCode === 410) {
-                await prisma.notificationSubscription.delete({ where: { userId: user.id } });
-                eventStartSubsMap.delete(user.id);
-              }
-            }
-          }
-        }
-
-        if (emailEnabled && isMailConfigured()) {
-          const webBase = (process.env.WEB_BASE_URL || "").replace(/\/$/, "");
-          const ctaUrl = data.eventId ? `${webBase}/events/${data.eventId}` : webBase || undefined;
-          const email = buildNotificationEmail({ title: data.title, body: data.body, ctaUrl });
-          await sendTransactionalEmail({ to: user.email, subject: data.title, html: email.html, text: email.text });
-        }
-      }
-      return;
-    }
-
-    const memberships = await prisma.membership.findMany({
-      where: { groupId: data.groupId },
-      select: { userId: true },
-    });
-
-    const baseRecipients = new Set(
-      memberships
-        .map((membership) => membership.userId)
-        .filter((userId) => userId !== data.actorUserId)
-    );
-
-    let recipientIds = new Set(baseRecipients);
-
-    if (Array.isArray(data.recipientUserIds) && data.recipientUserIds.length > 0) {
-      recipientIds = new Set(data.recipientUserIds.filter((userId) => baseRecipients.has(userId)));
-    }
-
-    const isEventNotification = data.type === "event_created" || data.type === "event_changed";
-    const hasNoTags = !Array.isArray(data.tagIds) || data.tagIds.length === 0;
-
-    if (isEventNotification && hasNoTags) {
-      // Exclude members who opted out of untagged event notifications for this group
-      const optedOut = await prisma.membership.findMany({
-        where: {
-          userId: { in: Array.from(recipientIds) },
-          groupId: data.groupId,
-          notifyUntaggedEvents: false,
-        },
-        select: { userId: true },
-      });
-      for (const { userId } of optedOut) recipientIds.delete(userId);
-    } else if (Array.isArray(data.tagIds) && data.tagIds.length > 0) {
-      // Default is subscribed — exclude users who explicitly opted out of ALL the event's tags
-      const optedOut = await prisma.userTagPreference.findMany({
-        where: {
-          userId: { in: Array.from(recipientIds) },
-          tagId: { in: data.tagIds },
-          subscribed: false,
-        },
-        select: { userId: true, tagId: true },
-      });
-      const optOutByUser = new Map<string, Set<string>>();
-      for (const { userId, tagId } of optedOut) {
-        if (!optOutByUser.has(userId)) optOutByUser.set(userId, new Set());
-        optOutByUser.get(userId)!.add(tagId);
-      }
-      for (const [userId, tags] of optOutByUser) {
-        if (data.tagIds.every((id) => tags.has(id))) recipientIds.delete(userId);
-      }
-    }
-
-    // Filter out recipients who have muted the actor
-    if (data.actorUserId && recipientIds.size > 0) {
-      const mutes = await prisma.userMute.findMany({
-        where: { mutedId: data.actorUserId, muterId: { in: Array.from(recipientIds) } },
-        select: { muterId: true },
-      });
-      for (const { muterId } of mutes) {
-        recipientIds.delete(muterId);
-      }
-    }
-
-    const recipientUserIds = Array.from(recipientIds);
-    const users = await prisma.user.findMany({
-      where: { id: { in: recipientUserIds } },
-      select: { id: true, email: true },
-    });
-
-    // Batch-fetch all prefs and subscriptions — avoids N×3 findUnique calls in the loop
-    const [fanoutPrefs, fanoutSubs] = await Promise.all([
-      prisma.userNotificationPreference.findMany({
-        where: { userId: { in: recipientUserIds }, type: data.type },
-      }),
-      prisma.notificationSubscription.findMany({
-        where: { userId: { in: recipientUserIds } },
-      }),
-    ]);
-    const fanoutPrefsMap = new Map<string, Map<string, typeof fanoutPrefs[0]>>();
-    for (const pref of fanoutPrefs) {
-      if (!fanoutPrefsMap.has(pref.userId)) fanoutPrefsMap.set(pref.userId, new Map());
-      fanoutPrefsMap.get(pref.userId)!.set(pref.channel, pref);
-    }
-    const fanoutSubsMap = new Map(fanoutSubs.map((s) => [s.userId, s]));
-
-    for (const user of users) {
-      try {
-        await prisma.notificationEvent.create({
-          data: {
-            type: data.type,
-            recipientId: user.id,
-            eventId: data.eventId,
-            title: data.title,
-            body: data.body,
-            url: data.url ?? null,
-            sentAt: new Date(),
-          },
-        });
-      } catch (error) {
-        const message = (error as Error).message || "";
-        // A queued fanout can outlive event or recipient deletion; skip stale FK writes
-        // instead of failing the job (retries would re-insert duplicates for prior users).
-        if (
-          message.includes("NotificationEvent_eventId_fkey") ||
-          message.includes("NotificationEvent_recipientId_fkey")
-        ) {
-          app.log.warn(
-            { eventId: data.eventId, recipientId: user.id },
-            "Skipping notificationEvent insert for deleted event or recipient"
-          );
-          continue;
-        }
-        throw error;
-      }
-
-      const pushPref = fanoutPrefsMap.get(user.id)?.get("push");
-      const pushEnabled = pushPref ? pushPref.enabled : true;
-
-      const emailPref = fanoutPrefsMap.get(user.id)?.get("email");
-      const emailEnabled = emailPref ? emailPref.enabled : true;
-
-      if (pushEnabled) {
-        const subscription = fanoutSubsMap.get(user.id);
-        if (subscription && isWebPushConfigured()) {
-          try {
-            await sendPushNotification(
-              {
-                endpoint: subscription.endpoint,
-                authSecret: subscription.authSecret,
-                p256dh: subscription.p256dh,
-              },
-              {
-                title: data.title,
-                body: data.body,
-                url: data.url,
-                eventId: data.eventId,
-                type: data.type,
-              }
-            );
-          } catch (error) {
-            const statusCode = (error as { statusCode?: number }).statusCode;
-            if (statusCode === 404 || statusCode === 410) {
-              await prisma.notificationSubscription.delete({ where: { userId: user.id } });
-              fanoutSubsMap.delete(user.id);
-            }
-          }
-        }
-      }
-
-      if (emailEnabled && isMailConfigured()) {
-        const webBase = (process.env.WEB_BASE_URL || "").replace(/\/$/, "");
-        const ctaUrl = data.eventId
-          ? `${webBase}/events/${data.eventId}`
-          : webBase || undefined;
-        const email = buildNotificationEmail({
-          title: data.title,
-          body: data.body,
-          ctaUrl,
-        });
-        await sendTransactionalEmail({
-          to: user.email,
-          subject: data.title,
-          html: email.html,
-          text: email.text,
-        });
-      }
-    }
-  },
+  (job) => fanOutNotification(job.data),
   { connection: workerConnection, prefix: QUEUE_PREFIX, concurrency: 5 }
 );
 
@@ -1417,20 +1135,6 @@ const eventRatingBodySchema = z.object({
 const eventTagsBodySchema = z.object({
   tagIds: z.array(schemas.id).max(3, "You can add up to 3 tags per event"),
 });
-
-type NotificationFanoutJobData = {
-  type: "chat_message" | "event_created" | "event_changed" | "invite" | "rsvp_update" | "event_start" | "mention";
-  groupId: string;
-  actorUserId?: string;
-  eventId?: string;
-  channelId?: string;
-  tagIds?: string[];
-  recipientUserIds?: string[];
-  title: string;
-  body: string;
-  url?: string; // deep-link path shown in the in-app notification inbox
-  reminderOffsetMinutes?: number; // event_start only: which reminder window fired
-};
 
 type CalendarSyncJobData = {
   groupId: string;
@@ -3022,9 +2726,9 @@ app.post("/notifications/subscribe", { config: { rateLimit: { max: 10, timeWindo
   }
 
   const subscription = await prisma.notificationSubscription.upsert({
-    where: { userId: currentUser.id },
+    where: { endpoint: body.endpoint },
     update: {
-      endpoint: body.endpoint,
+      userId: currentUser.id, // the device may have switched accounts
       authSecret: body.keys.auth,
       p256dh: body.keys.p256dh,
     },
@@ -3041,9 +2745,14 @@ app.post("/notifications/subscribe", { config: { rateLimit: { max: 10, timeWindo
 
 app.delete("/notifications/subscribe", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (request, reply) => {
   const currentUser = await requireAuth(request, reply, prisma);
+  const body = await validateRequest(
+    z.object({ endpoint: z.string().max(2000).optional() }).nullish(),
+    request.body
+  );
 
+  // With an endpoint, only that device; without one, every device
   await prisma.notificationSubscription.deleteMany({
-    where: { userId: currentUser.id },
+    where: { userId: currentUser.id, ...(body?.endpoint ? { endpoint: body.endpoint } : {}) },
   });
 
   return reply.send({ unsubscribed: true });
@@ -3060,50 +2769,34 @@ app.post("/notifications/test/push", { config: { rateLimit: { max: 5, timeWindow
     });
   }
 
-  const subscription = await prisma.notificationSubscription.findUnique({
+  const devices = await prisma.notificationSubscription.findMany({
     where: { userId: currentUser.id },
   });
-
-  if (!subscription) {
+  if (devices.length === 0) {
     return reply.status(404).send({
       error: "No push subscription found for user",
       code: "NOT_FOUND",
     });
   }
 
-  try {
-    await sendPushNotification(
-      {
-        endpoint: subscription.endpoint,
-        authSecret: subscription.authSecret,
-        p256dh: subscription.p256dh,
-      },
-      {
-        title: body.title ?? "GEM test push",
-        body: body.body ?? "Push notifications are configured correctly.",
-        type: "test",
-      }
-    );
-  } catch (error) {
-    const pushError = error as { statusCode?: number; body?: string; message?: string };
+  const { sent, errors } = await pushToDevices(prisma, devices, {
+    title: body.title ?? "GEM test push",
+    body: body.body ?? "Push notifications are configured correctly.",
+    type: "test",
+  });
+  for (const pushError of errors) {
     app.log.error({
       msg: "Push notification send failed",
       statusCode: pushError.statusCode,
       body: pushError.body,
       errorMessage: pushError.message,
     });
-
-    const statusCode = pushError.statusCode;
-    if (statusCode === 404 || statusCode === 410) {
-      await prisma.notificationSubscription.delete({
-        where: { userId: currentUser.id },
-      });
-    }
-
+  }
+  if (sent === 0) {
     return reply.status(502).send({
       error: "Failed to send push notification",
       code: "PUSH_SEND_FAILED",
-      detail: pushError.body ?? pushError.message,
+      detail: errors[0]?.body ?? errors[0]?.message,
     });
   }
 
@@ -4194,6 +3887,18 @@ app.post("/events", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } }
   return reply.status(201).send({ event });
 });
 
+/** Says what moved, since a new time or place is what people need to know. */
+function describeEventChange(
+  actor: string,
+  before: { dateTime: Date; location: string | null },
+  after: { dateTime: Date; location: string | null }
+): string {
+  const parts: string[] = [];
+  if (before.dateTime.getTime() !== after.dateTime.getTime()) parts.push("the time");
+  if ((before.location ?? "") !== (after.location ?? "")) parts.push("the location");
+  return parts.length > 0 ? `${actor} changed ${parts.join(" and ")}.` : `${actor} updated event details.`;
+}
+
 app.patch("/events/:id", async (request, reply) => {
   const currentUser = await requireAuth(request, reply, prisma);
   const params = await validateRequest(updateEventParamsSchema, request.params);
@@ -4236,18 +3941,19 @@ app.patch("/events/:id", async (request, reply) => {
     groupId: access.event.groupId,
     actorUserId: currentUser.id,
     eventId: event.id,
+    tagIds: event.tags.map((tag) => tag.id),
     title: sanitizeNotifText(`Event updated: ${event.title}`),
-    body: sanitizeNotifText(`${currentUser.name} updated event details.`),
+    body: sanitizeNotifText(describeEventChange(currentUser.name, access.event, event)),
     url: `/events/${event.id}`,
   };
 
   if (event.isPrivate) {
     const inviteeIds = event.invites.map((inv) => inv.userId);
     if (inviteeIds.length > 0) {
-      await notificationQueue.add("fanout", { ...changedFanoutBase, recipientUserIds: inviteeIds }, { jobId: `event_changed_${event.id}` });
+      await notificationQueue.add("fanout", { ...changedFanoutBase, recipientUserIds: inviteeIds }, { jobId: `event_changed_${event.id}_${event.updatedAt.getTime()}` });
     }
   } else {
-    await notificationQueue.add("fanout", changedFanoutBase, { jobId: `event_changed_${event.id}` });
+    await notificationQueue.add("fanout", changedFanoutBase, { jobId: `event_changed_${event.id}_${event.updatedAt.getTime()}` });
   }
 
   await queueCalendarSync(access.event.groupId, "event_updated", event.id);
@@ -4274,7 +3980,25 @@ app.delete("/events/:id", async (request, reply) => {
     });
   }
 
+  // Collected first: these rows go away with the event
+  const going = await prisma.rSVP.findMany({
+    where: { eventId: params.id, status: { in: ["yes", "maybe"] } },
+    select: { userId: true },
+  });
+  const affected = [...new Set([...going.map((r) => r.userId), ...access.event.invites.map((i) => i.userId)])];
+
   await prisma.event.delete({ where: { id: params.id } });
+  if (affected.length > 0 && access.event.dateTime > new Date()) {
+    await notificationQueue.add("fanout", {
+      type: "event_changed",
+      groupId: access.event.groupId,
+      actorUserId: currentUser.id,
+      recipientUserIds: affected,
+      title: sanitizeNotifText(`Event cancelled: ${access.event.title}`),
+      body: sanitizeNotifText(`${currentUser.name} deleted this event.`),
+      url: `/groups/${access.event.groupId}`,
+    });
+  }
   deleteEventFiles(params.id);
   await cancelEventStartNotification(params.id);
   await queueCalendarSync(access.event.groupId, "event_deleted", params.id);
@@ -4333,7 +4057,7 @@ app.post("/events/:id/rsvps", async (request, reply) => {
         title: sanitizeNotifText(`RSVP on ${access.event.title}`),
         body: sanitizeNotifText(`${currentUser.name} is going.`),
         url: `/events/${params.id}`,
-      }, { jobId: `rsvp_update_${params.id}_${currentUser.id}` });
+      }, { jobId: `rsvp_update_${params.id}_${currentUser.id}_${Date.now()}` });
     }
 
     return reply.status(201).send({ rsvp: created });
@@ -4374,7 +4098,7 @@ app.post("/events/:id/rsvps", async (request, reply) => {
         title: sanitizeNotifText(`RSVP updated on ${access.event.title}`),
         body: sanitizeNotifText(`${currentUser.name} is going.`),
         url: `/events/${params.id}`,
-      }, { jobId: `rsvp_update_${params.id}_${currentUser.id}` });
+      }, { jobId: `rsvp_update_${params.id}_${currentUser.id}_${Date.now()}` });
     }
     return reply.status(201).send({ rsvp: updated });
   }
@@ -4395,7 +4119,7 @@ app.post("/events/:id/rsvps", async (request, reply) => {
       title: sanitizeNotifText(`RSVP updated on ${access.event.title}`),
       body: sanitizeNotifText(`${currentUser.name} is going.`),
       url: `/events/${params.id}`,
-    }, { jobId: `rsvp_update_${params.id}_${currentUser.id}` });
+    }, { jobId: `rsvp_update_${params.id}_${currentUser.id}_${Date.now()}` });
   }
 
   return reply.status(201).send({ rsvp });
@@ -4579,7 +4303,7 @@ app.post("/events/:id/invites", { config: { rateLimit: { max: 20, timeWindow: "1
     title: sanitizeNotifText(`${currentUser.name} invited you`),
     body: sanitizeNotifText(`"${access.event.title}"`),
     url: `/events/${params.id}`,
-  }, { jobId: `invite_${params.id}_${body.userId}` });
+  }, { jobId: `invite_${params.id}_${body.userId}_${Date.now()}` });
 
   await queueCalendarSync(access.event.groupId, "event_invite_changed", params.id);
 
@@ -7414,17 +7138,6 @@ chatIo = createChatServer(
     });
     if (!channel) return;
     const senderLabel = username ? `@${username}` : name;
-    await notificationQueue.add("fanout", {
-      type: "chat_message",
-      groupId,
-      actorUserId: userId,
-      channelId: channel.id,
-      tagIds: channel.tags.map((t) => t.id),
-      title: sanitizeNotifText(`${senderLabel} in #${channel.name}`),
-      body: sanitizeNotifText(content.slice(0, 140)),
-      url: `/groups/${groupId}/channels/${channel.id}`,
-    });
-
     const mentioned = await parseMentionedUsers(content, groupId, userId);
     if (mentioned.length > 0) {
       const actorLabel = username ? `@${username}` : "Someone";
@@ -7442,14 +7155,15 @@ chatIo = createChatServer(
       }
     }
 
+    // Tell each person once, about the most specific thing
+    const told = new Set(mentioned.map((m) => m.id));
     const tagMentions = await parseTagMentions(content, groupId, userId);
     if (tagMentions.length > 0) {
       const actorLabel = username ? `@${username}` : "Someone";
       for (const tm of tagMentions) {
-        // Exclude users already notified via @mention
-        const mentionedIds = new Set(mentioned.map((m) => m.id));
-        const recipients = tm.recipientIds.filter((id) => !mentionedIds.has(id));
+        const recipients = tm.recipientIds.filter((id) => !told.has(id));
         if (recipients.length === 0) continue;
+        for (const id of recipients) told.add(id);
         await notificationQueue.add("fanout", {
           type: "mention",
           groupId,
@@ -7462,6 +7176,18 @@ chatIo = createChatServer(
         });
       }
     }
+
+    await notificationQueue.add("fanout", {
+      type: "chat_message",
+      groupId,
+      actorUserId: userId,
+      channelId: channel.id,
+      excludeUserIds: [...told],
+      tagIds: channel.tags.map((t) => t.id),
+      title: sanitizeNotifText(`${senderLabel} in #${channel.name}`),
+      body: sanitizeNotifText(content.slice(0, 140)),
+      url: `/groups/${groupId}/channels/${channel.id}`,
+    });
   }
 );
 

@@ -430,8 +430,8 @@ model MediaAssetLike {
 
 model NotificationSubscription {
   id        String   @id @default(cuid())
-  userId    String   @unique
-  endpoint  String
+  userId    String
+  endpoint  String   @unique // one row per device
   authSecret String
   p256dh    String
   createdAt DateTime @default(now())
@@ -439,6 +439,8 @@ model NotificationSubscription {
 
   // Relations
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model NotificationEvent {
