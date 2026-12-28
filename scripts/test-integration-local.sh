@@ -59,7 +59,7 @@ env -i PATH="$PATH" HOME="$HOME" NODE_ENV=test PORT="$PORT" API_HOST=127.0.0.1 \
   DATABASE_URL="$DATABASE_URL" REDIS_URL="redis://127.0.0.1:6379/$REDIS_DB" \
   AUTH_SECRET="local-integration-$(openssl rand -hex 16)" CALENDAR_WEBHOOK_SECRET="$CALENDAR_WEBHOOK_SECRET" \
   WEB_BASE_URL=http://localhost:5173 API_BASE_URL="http://127.0.0.1:$PORT" UPLOAD_DIR="$TMP/uploads" \
-  DEV_TOKEN_RATE_LIMIT_MAX=1000 \
+  DEV_TOKEN_RATE_LIMIT_MAX=1000 ADMIN_EMAILS=owner@gem.dev \
   node apps/api/dist-ci/server.js > "$TMP/api.log" 2>&1 &
 API_PID=$!
 for _ in $(seq 1 60); do curl -sf -o /dev/null "http://127.0.0.1:$PORT/health" && break; sleep 1; done
