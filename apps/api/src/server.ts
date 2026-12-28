@@ -45,12 +45,6 @@ function verifyOtp(code: string, storedHash: string): boolean {
   }
 }
 
-// Generates a weak ETag from an ISO-8601 updatedAt string. Compact and cheap.
-function weakETag(updatedAt: string | Date): string {
-  const ms = typeof updatedAt === "string" ? new Date(updatedAt).getTime() : updatedAt.getTime();
-  return `W/"${ms.toString(36)}"`;
-}
-
 function sanitizeNotifText(text: string): string {
   return text.replace(/[\r\n\t]/g, " ").replace(/\s{2,}/g, " ").trim().slice(0, 200);
 }
@@ -3682,12 +3676,20 @@ app.patch("/groups/:groupId/media-settings", async (request, reply) => {
   });
 });
 
+/** Call after anything shown with an event changes: RSVPs, ratings, tags, invites, photos. */
+async function forgetCachedEvent(eventId: string, groupId: string) {
+  await Promise.all([
+    cache.delSet(`cache:event:${eventId}:keys`),
+    cache.delSet(`cache:events:${groupId}:keys`),
+  ]);
+}
+
 app.get("/events/:id", async (request, reply) => {
   const currentUser = await requireAuth(request, reply, prisma);
   const { id } = request.params as { id: string };
 
   const eventCacheKey = `cache:event:${id}:${currentUser.id}`;
-  const cachedEvent = await cache.get<{ event: { groupId: string; updatedAt: string } }>(eventCacheKey);
+  const cachedEvent = await cache.get<{ event: { groupId: string } }>(eventCacheKey);
   if (cachedEvent) {
     const membership = await prisma.membership.findUnique({
       where: { userId_groupId: { userId: currentUser.id, groupId: cachedEvent.event.groupId } },
@@ -3697,10 +3699,7 @@ app.get("/events/:id", async (request, reply) => {
       await cache.del(eventCacheKey);
       return reply.status(403).send({ error: "Forbidden", code: "FORBIDDEN" });
     }
-    const etag = weakETag(cachedEvent.event.updatedAt);
-    if (request.headers["if-none-match"] === etag) return reply.status(304).send();
-    reply.header("ETag", etag);
-    reply.header("Cache-Control", "private, max-age=20, stale-while-revalidate=40");
+    reply.header("Cache-Control", "private, no-cache");
     return reply.send(cachedEvent);
   }
 
@@ -3755,10 +3754,7 @@ app.get("/events/:id", async (request, reply) => {
   };
 
   const eventResult = { event: { ...event, avgRating, myRating, ratingCount: event.ratings.length }, isAdmin, isCreator, mediaUpload };
-  const etag = weakETag(event.updatedAt);
-  if (request.headers["if-none-match"] === etag) return reply.status(304).send();
-  reply.header("ETag", etag);
-  reply.header("Cache-Control", "private, max-age=20, stale-while-revalidate=40");
+  reply.header("Cache-Control", "private, no-cache");
   await cache.setTracked(eventCacheKey, `cache:event:${id}:keys`, eventResult, 20);
   return reply.send(eventResult);
 });
@@ -3776,7 +3772,7 @@ app.get("/events", async (request, reply) => {
   const eventsCacheKey = `cache:events:${query.groupId}:${currentUser.id}:${query.from ?? ""}:${query.to ?? ""}`;
   const cachedEvents = await cache.get(eventsCacheKey);
   if (cachedEvents) {
-    reply.header("Cache-Control", "private, max-age=20, stale-while-revalidate=40");
+    reply.header("Cache-Control", "private, no-cache");
     return reply.send(cachedEvents); // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write
   }
 
@@ -3815,7 +3811,7 @@ app.get("/events", async (request, reply) => {
   });
 
   const eventsResult = { events: eventsWithRatings };
-  reply.header("Cache-Control", "private, max-age=20, stale-while-revalidate=40");
+  reply.header("Cache-Control", "private, no-cache");
   await cache.setTracked(eventsCacheKey, `cache:events:${query.groupId}:keys`, eventsResult, 20);
   return reply.send(eventsResult); // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write
 });
@@ -3961,10 +3957,7 @@ app.patch("/events/:id", async (request, reply) => {
     await scheduleEventStartNotification({ id: event.id, groupId: access.event.groupId, title: event.title, dateTime: event.dateTime });
   }
 
-  await Promise.all([
-    cache.delSet(`cache:event:${params.id}:keys`),
-    cache.delSet(`cache:events:${access.event.groupId}:keys`),
-  ]);
+  await forgetCachedEvent(params.id, access.event.groupId);
   return reply.send({ event });
 });
 
@@ -4002,11 +3995,52 @@ app.delete("/events/:id", async (request, reply) => {
   deleteEventFiles(params.id);
   await cancelEventStartNotification(params.id);
   await queueCalendarSync(access.event.groupId, "event_deleted", params.id);
-  await Promise.all([
-    cache.delSet(`cache:event:${params.id}:keys`),
-    cache.delSet(`cache:events:${access.event.groupId}:keys`),
-  ]);
+  await forgetCachedEvent(params.id, access.event.groupId);
   return reply.status(204).send();
+});
+
+/**
+ * Sets one person's RSVP. A "yes" is refused once the event is full; the event row
+ * is locked so two people can't take the last spot together.
+ */
+async function saveRsvp(input: {
+  eventId: string;
+  userId: string;
+  status: "yes" | "no" | "maybe";
+  expectedUpdatedAt?: string;
+}) {
+  const { eventId, userId, status, expectedUpdatedAt } = input;
+  return prisma.$transaction(async (tx) => {
+    const [event] = await tx.$queryRaw<Array<{ maxAttendees: number | null }>>`
+      SELECT "maxAttendees" FROM "Event" WHERE id = ${eventId} FOR UPDATE`;
+    if (!event) throw new AppError(404, "Event not found", "NOT_FOUND");
+
+    const where = { eventId_userId: { eventId, userId } };
+    const existing = await tx.rSVP.findUnique({ where });
+    if (existing && expectedUpdatedAt && existing.updatedAt.getTime() !== new Date(expectedUpdatedAt).getTime()) {
+      return { conflict: existing.updatedAt.toISOString() } as const;
+    }
+
+    if (status === "yes" && existing?.status !== "yes" && event.maxAttendees !== null) {
+      const going = await tx.rSVP.count({ where: { eventId, status: "yes" } });
+      if (going >= event.maxAttendees) {
+        throw new AppError(409, `This event is full (${event.maxAttendees} going).`, "EVENT_FULL");
+      }
+    }
+
+    const rsvp = await tx.rSVP.upsert({
+      where,
+      create: { eventId, userId, status },
+      update: { status },
+    });
+    return { rsvp, previousStatus: existing?.status ?? null } as const;
+  });
+}
+
+const rsvpConflict = (latestUpdatedAt: string) => ({
+  error: "RSVP was modified by another request. Refresh and try again.",
+  code: "RSVP_CONFLICT",
+  latestUpdatedAt,
 });
 
 app.post("/events/:id/rsvps", async (request, reply) => {
@@ -4014,7 +4048,6 @@ app.post("/events/:id/rsvps", async (request, reply) => {
   const params = await validateRequest(updateEventParamsSchema, request.params);
   const body = await validateRequest(rsvpBodySchema, request.body);
   const access = await canAccessEvent(prisma, params.id, currentUser.id);
-  await cache.del(`cache:event:${params.id}:${currentUser.id}`);
 
   // Per-user-per-group rate limit: 3 RSVPs per minute
   const rsvpRateKey = `rsvp_rate:${currentUser.id}:${access.event.groupId}`;
@@ -4027,102 +4060,23 @@ app.post("/events/:id/rsvps", async (request, reply) => {
     });
   }
 
-  const where = {
-    eventId_userId: {
-      eventId: params.id,
-      userId: currentUser.id,
-    },
-  };
+  const result = await saveRsvp({ eventId: params.id, userId: currentUser.id, ...body });
+  if ("conflict" in result) return reply.status(409).send(rsvpConflict(result.conflict!));
+  await forgetCachedEvent(params.id, access.event.groupId);
 
-  const existing = await prisma.rSVP.findUnique({
-    where,
-    select: { id: true, updatedAt: true },
-  });
-
-  if (!existing) {
-    const created = await prisma.rSVP.create({
-      data: {
-        eventId: params.id,
-        userId: currentUser.id,
-        status: body.status,
-      },
-    });
-
-    if (body.status === "yes") {
-      await notificationQueue.add("fanout", {
-        type: "rsvp_update",
-        groupId: access.event.groupId,
-        actorUserId: currentUser.id,
-        eventId: params.id,
-        title: sanitizeNotifText(`RSVP on ${access.event.title}`),
-        body: sanitizeNotifText(`${currentUser.name} is going.`),
-        url: `/events/${params.id}`,
-      }, { jobId: `rsvp_update_${params.id}_${currentUser.id}_${Date.now()}` });
-    }
-
-    return reply.status(201).send({ rsvp: created });
-  }
-
-  if (body.expectedUpdatedAt) {
-    const conditionalUpdate = await prisma.rSVP.updateMany({
-      where: {
-        eventId: params.id,
-        userId: currentUser.id,
-        updatedAt: new Date(body.expectedUpdatedAt),
-      },
-      data: {
-        status: body.status,
-      },
-    });
-
-    if (conditionalUpdate.count === 0) {
-      const latest = await prisma.rSVP.findUnique({
-        where,
-        select: { updatedAt: true },
-      });
-
-      return reply.status(409).send({
-        error: "RSVP was modified by another request. Refresh and try again.",
-        code: "RSVP_CONFLICT",
-        latestUpdatedAt: latest?.updatedAt?.toISOString() ?? null,
-      });
-    }
-
-    const updated = await prisma.rSVP.findUnique({ where });
-    if (body.status === "yes") {
-      await notificationQueue.add("fanout", {
-        type: "rsvp_update",
-        groupId: access.event.groupId,
-        actorUserId: currentUser.id,
-        eventId: params.id,
-        title: sanitizeNotifText(`RSVP updated on ${access.event.title}`),
-        body: sanitizeNotifText(`${currentUser.name} is going.`),
-        url: `/events/${params.id}`,
-      }, { jobId: `rsvp_update_${params.id}_${currentUser.id}_${Date.now()}` });
-    }
-    return reply.status(201).send({ rsvp: updated });
-  }
-
-  const rsvp = await prisma.rSVP.update({
-    where,
-    data: {
-      status: body.status,
-    },
-  });
-
-  if (body.status === "yes") {
+  if (body.status === "yes" && result.previousStatus !== "yes") {
     await notificationQueue.add("fanout", {
       type: "rsvp_update",
       groupId: access.event.groupId,
       actorUserId: currentUser.id,
       eventId: params.id,
-      title: sanitizeNotifText(`RSVP updated on ${access.event.title}`),
+      title: sanitizeNotifText(`RSVP on ${access.event.title}`),
       body: sanitizeNotifText(`${currentUser.name} is going.`),
       url: `/events/${params.id}`,
     }, { jobId: `rsvp_update_${params.id}_${currentUser.id}_${Date.now()}` });
   }
 
-  return reply.status(201).send({ rsvp });
+  return reply.status(201).send({ rsvp: result.rsvp });
 });
 
 app.patch("/events/:id/rsvps/:userId", async (request, reply) => {
@@ -4138,82 +4092,28 @@ app.patch("/events/:id/rsvps/:userId", async (request, reply) => {
     });
   }
 
-  await cache.del(`cache:event:${params.id}:${params.userId}`);
-
-  const where = {
-    eventId_userId: {
-      eventId: params.id,
-      userId: params.userId,
-    },
-  };
-
-  const existing = await prisma.rSVP.findUnique({ where, select: { updatedAt: true } });
-  if (!existing) {
+  const target = await prisma.rSVP.findUnique({
+    where: { eventId_userId: { eventId: params.id, userId: params.userId } },
+    select: { user: { select: { name: true } } },
+  });
+  if (!target) {
     return reply.status(404).send({ error: "RSVP not found", code: "NOT_FOUND" });
   }
 
-  let rsvpUserName: string;
-  if (params.userId === currentUser.id) {
-    rsvpUserName = currentUser.name;
-  } else {
-    const rsvpUser = await prisma.user.findUnique({
-      where: { id: params.userId },
-      select: { name: true },
-    });
-    rsvpUserName = rsvpUser?.name ?? "Someone";
-  }
+  const result = await saveRsvp({ eventId: params.id, userId: params.userId, ...body });
+  if ("conflict" in result) return reply.status(409).send(rsvpConflict(result.conflict!));
+  await forgetCachedEvent(params.id, access.event.groupId);
 
-  const queueRsvpNotification = async () => {
-    await notificationQueue.add("fanout", {
-      type: "rsvp_update",
-      groupId: access.event.groupId,
-      actorUserId: currentUser.id,
-      eventId: params.id,
-      title: sanitizeNotifText(`RSVP updated on ${access.event.title}`),
-      body: sanitizeNotifText(`${rsvpUserName} changed their RSVP to ${body.status}.`),
-      url: `/events/${params.id}`,
-    });
-  };
-
-  if (body.expectedUpdatedAt) {
-    const conditionalUpdate = await prisma.rSVP.updateMany({
-      where: {
-        eventId: params.id,
-        userId: params.userId,
-        updatedAt: new Date(body.expectedUpdatedAt),
-      },
-      data: {
-        status: body.status,
-      },
-    });
-
-    if (conditionalUpdate.count === 0) {
-      const latest = await prisma.rSVP.findUnique({
-        where,
-        select: { updatedAt: true },
-      });
-
-      return reply.status(409).send({
-        error: "RSVP was modified by another request. Refresh and try again.",
-        code: "RSVP_CONFLICT",
-        latestUpdatedAt: latest?.updatedAt?.toISOString() ?? null,
-      });
-    }
-
-    const updated = await prisma.rSVP.findUnique({ where });
-    await queueRsvpNotification();
-    return reply.send({ rsvp: updated });
-  }
-
-  const rsvp = await prisma.rSVP.update({
-    where,
-    data: {
-      status: body.status,
-    },
+  await notificationQueue.add("fanout", {
+    type: "rsvp_update",
+    groupId: access.event.groupId,
+    actorUserId: currentUser.id,
+    eventId: params.id,
+    title: sanitizeNotifText(`RSVP updated on ${access.event.title}`),
+    body: sanitizeNotifText(`${target.user.name} changed their RSVP to ${body.status}.`),
+    url: `/events/${params.id}`,
   });
-
-  await queueRsvpNotification();
-  return reply.send({ rsvp });
+  return reply.send({ rsvp: result.rsvp });
 });
 
 app.get("/events/:id/attendance", async (request, reply) => {
@@ -4306,6 +4206,7 @@ app.post("/events/:id/invites", { config: { rateLimit: { max: 20, timeWindow: "1
   }, { jobId: `invite_${params.id}_${body.userId}_${Date.now()}` });
 
   await queueCalendarSync(access.event.groupId, "event_invite_changed", params.id);
+  await forgetCachedEvent(params.id, access.event.groupId);
 
   return reply.status(201).send({ invite });
 });
@@ -4355,6 +4256,7 @@ app.delete("/events/:id/invites/:userId", { config: { rateLimit: { max: 20, time
   });
 
   await queueCalendarSync(access.event.groupId, "event_invite_changed", params.id);
+  await forgetCachedEvent(params.id, access.event.groupId);
 
   return reply.status(204).send();
 });
@@ -4829,7 +4731,7 @@ app.get("/groups", async (request, reply) => {
   const cacheKey = `cache:groups:${currentUser.id}`;
   const cached = await cache.get<{ groups: unknown[] }>(cacheKey);
   if (cached) {
-    reply.header("Cache-Control", "private, max-age=30, stale-while-revalidate=60");
+    reply.header("Cache-Control", "private, no-cache");
     return reply.send(cached);
   }
 
@@ -4858,7 +4760,7 @@ app.get("/groups", async (request, reply) => {
   }));
 
   const result = { groups };
-  reply.header("Cache-Control", "private, max-age=30, stale-while-revalidate=60");
+  reply.header("Cache-Control", "private, no-cache");
   await cache.set(cacheKey, result, 30);
   return reply.send(result);
 });
@@ -4930,19 +4832,16 @@ app.get("/groups/:groupId", async (request, reply) => {
   await requireGroupMembership(prisma, currentUser.id, params.groupId);
 
   const groupCacheKey = `cache:group:${params.groupId}`;
-  const cachedGroup = await cache.get<{ group: { updatedAt: string } }>(groupCacheKey);
+  const cachedGroup = await cache.get<unknown>(groupCacheKey);
   if (cachedGroup) {
-    const etag = weakETag(cachedGroup.group.updatedAt);
-    if (request.headers["if-none-match"] === etag) return reply.status(304).send();
-    reply.header("ETag", etag);
-    reply.header("Cache-Control", "private, max-age=30, stale-while-revalidate=60");
+    reply.header("Cache-Control", "private, no-cache");
     return reply.send(cachedGroup); // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write
   }
 
   const group = await prisma.group.findUnique({
     where: { id: params.groupId },
     include: {
-      _count: { select: { memberships: true, events: true, channels: true } },
+      _count: { select: { memberships: { where: { status: "active" } }, events: true, channels: true } },
     },
   });
 
@@ -4951,10 +4850,7 @@ app.get("/groups/:groupId", async (request, reply) => {
   }
 
   const groupResult = { group };
-  const etag = weakETag(group.updatedAt);
-  if (request.headers["if-none-match"] === etag) return reply.status(304).send();
-  reply.header("ETag", etag);
-  reply.header("Cache-Control", "private, max-age=30, stale-while-revalidate=60");
+  reply.header("Cache-Control", "private, no-cache");
   await cache.set(groupCacheKey, groupResult, 30);
   return reply.send(groupResult); // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write
 });
@@ -5164,7 +5060,7 @@ app.get("/groups/:groupId/members", async (request, reply) => {
     orderBy: { createdAt: "asc" },
   });
 
-  reply.header("Cache-Control", "private, max-age=30, stale-while-revalidate=60");
+  reply.header("Cache-Control", "private, no-cache");
   return reply.send({
     members: members.map((m) => ({
       userId: m.user.id,
@@ -5395,7 +5291,7 @@ app.post("/groups/:groupId/members/:userId/approve", { config: { rateLimit: { ma
       },
     }),
     // Invalidate the approved user's groups list cache so they see active status on next fetch.
-    cache.del(`cache:groups:${params.userId}`),
+    cache.del(`cache:groups:${params.userId}`, `cache:group:${params.groupId}`),
   ]);
 
   return reply.send({
@@ -6420,7 +6316,7 @@ app.get("/groups/:groupId/channels", async (request, reply) => {
     ...channels.map((ch, i) => ({ ch, unread: unreadCounts[i] })).filter(({ ch }) => !ch.isGeneral),
   ];
 
-  reply.header("Cache-Control", "private, max-age=15, stale-while-revalidate=30");
+  reply.header("Cache-Control", "private, no-cache");
   return reply.send({
     myRole: callerMembership.role,
     channels: sorted.map(({ ch, unread }) => ({
@@ -7073,7 +6969,7 @@ app.post("/events/:id/ratings", { config: { rateLimit: { max: 30, timeWindow: "1
   const params = await validateRequest(updateEventParamsSchema, request.params);
   const body = await validateRequest(eventRatingBodySchema, request.body);
 
-  await canAccessEvent(prisma, params.id, currentUser.id);
+  const access = await canAccessEvent(prisma, params.id, currentUser.id);
 
   const rating = await prisma.eventRating.upsert({
     where: { eventId_userId: { eventId: params.id, userId: currentUser.id } },
@@ -7081,6 +6977,7 @@ app.post("/events/:id/ratings", { config: { rateLimit: { max: 30, timeWindow: "1
     update: { value: body.value },
   });
 
+  await forgetCachedEvent(params.id, access.event.groupId);
   return reply.send({ rating });
 });
 
@@ -7111,6 +7008,7 @@ app.patch("/events/:id/tags", { config: { rateLimit: { max: 30, timeWindow: "1 m
     include: { tags: true },
   });
 
+  await forgetCachedEvent(params.id, access.event.groupId);
   return reply.send({ event });
 });
 
