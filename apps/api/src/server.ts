@@ -56,25 +56,22 @@ function sanitizeForLog(s: string, maxLen = 200): string {
 }
 import multipart from "@fastify/multipart";
 import { createReadStream, readFileSync } from "fs";
-import { readFile, stat } from "fs/promises";
+import { stat } from "fs/promises";
 import { join, relative, resolve, sep } from "path";
-import exifr from "exifr";
-import { imageSize } from "image-size";
 import {
-  saveUploadedFile,
+  readUpload,
+  saveAvatar,
+  savePhoto,
   deleteEventFiles,
   deleteUploadedFile,
   UPLOAD_DIR,
-  AVATAR_MAX_FILE_BYTES,
-  MEDIA_MAX_FILE_BYTES,
+  UPLOAD_MAX_BYTES,
   MEDIA_GLOBAL_MAX_BYTES,
   MEDIA_GROUP_DEFAULT_LIMIT_BYTES,
   MEDIA_GROUP_MAX_LIMIT_BYTES,
-  ALLOWED_MIME_TYPES,
   formatBytes,
 } from "./lib/upload.js";
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { DeleteObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Queue, Worker } from "bullmq";
 import { AppError, errorHandler } from "./lib/errors.js";
 import { validateRequest, schemas } from "./lib/validation.js";
@@ -156,15 +153,6 @@ const s3 = new S3Client({
 });
 
 const s3Bucket = process.env.S3_BUCKET || "gem-media";
-const mediaMaxFileBytes = Number(process.env.MEDIA_MAX_FILE_BYTES || 10 * 1024 * 1024);
-const mediaMaxEventBytes = Number(process.env.MEDIA_MAX_EVENT_BYTES || 200 * 1024 * 1024);
-const mediaMaxUserBytes = Number(process.env.MEDIA_MAX_USER_BYTES || 1024 * 1024 * 1024); // 1 GB default
-const mediaMaxUserFiles = Number(process.env.MEDIA_MAX_USER_FILES || 100); // 100 photos per user
-const uploadUrlTtlSeconds = Number(process.env.MEDIA_UPLOAD_URL_TTL_SECONDS || 15 * 60);
-const allowedMediaMimeTypes = new Set([
-  "image/jpeg", "image/png", "image/gif", "image/webp",
-  "image/heic", "image/heif", "image/avif",
-]);
 
 const pushConfigured = configureWebPushFromEnv();
 
@@ -1399,7 +1387,7 @@ await app.register(rateLimit, {
 
 await app.register(multipart, {
   limits: {
-    fileSize: MEDIA_MAX_FILE_BYTES,
+    fileSize: UPLOAD_MAX_BYTES,
     files: 1,
     fields: 5,  // allow caption and other small text fields alongside file uploads
   },
@@ -2641,6 +2629,33 @@ app.post("/auth/request-account-deletion", { config: { rateLimit: { max: 3, time
 });
 
 // DELETE /users/me — permanently delete the authenticated user's account (requires email OTP)
+/** A leaving owner's groups go to the longest-standing admin, else member. Empty ones are deleted. */
+async function handOverOwnedGroups(userId: string) {
+  const owned = await prisma.membership.findMany({
+    where: { userId, role: "owner" },
+    select: { groupId: true },
+  });
+  for (const { groupId } of owned) {
+    const others = await prisma.membership.findMany({
+      where: { groupId, userId: { not: userId }, status: "active" },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, userId: true, role: true },
+    });
+    const heir = others.find((m) => m.role === "owner") ?? others.find((m) => m.role === "admin") ?? others[0];
+    if (heir) {
+      await prisma.$transaction([
+        prisma.membership.update({ where: { id: heir.id }, data: { role: "owner" } }),
+        prisma.group.update({ where: { id: groupId }, data: { ownerId: heir.userId } }),
+      ]);
+      await cache.del(`cache:groups:${heir.userId}`, `cache:group:${groupId}`);
+    } else {
+      const events = await prisma.event.findMany({ where: { groupId }, select: { id: true } });
+      await prisma.group.delete({ where: { id: groupId } });
+      for (const event of events) deleteEventFiles(event.id);
+    }
+  }
+}
+
 app.delete("/users/me", { config: { rateLimit: { max: 5, timeWindow: "10 minutes" } } }, async (request, reply) => {
   const currentUser = await requireAuth(request, reply, prisma);
   if (currentUser.isDemo) return reply.status(403).send({ error: "Not available in demo mode.", code: "DEMO_RESTRICTED" });
@@ -2665,12 +2680,14 @@ app.delete("/users/me", { config: { rateLimit: { max: 5, timeWindow: "10 minutes
   // Delete all media files uploaded by this user before removing the DB records.
   const userMedia = await prisma.mediaAsset.findMany({
     where: { uploaderId: currentUser.id },
-    select: { id: true, url: true },
+    select: { id: true, url: true, thumbUrl: true },
   });
   for (const asset of userMedia) {
-    deleteUploadedFile(asset.url);
+    deleteUploadedFile(asset.url, asset.thumbUrl);
   }
   await prisma.mediaAsset.deleteMany({ where: { uploaderId: currentUser.id } });
+
+  await handOverOwnedGroups(currentUser.id);
 
   // Cascade deletes handle all remaining related records via onDelete: Cascade.
   await prisma.user.delete({ where: { id: currentUser.id } });
@@ -3025,6 +3042,21 @@ app.get("/uploads/*", { config: { rateLimit: { max: 300, timeWindow: "1 minute" 
 // Overwrites the previous avatar file for the user.
 // ---------------------------------------------------------------------------
 
+/** Turns a rejected photo into an answer for the user; anything else is a real error. */
+function sendUploadError(reply: FastifyReply, err: unknown) {
+  const code = (err as { code?: string }).code;
+  if (code === "FILE_TOO_LARGE" || code === "FST_REQ_FILE_TOO_LARGE") {
+    return reply.status(413).send({ error: `Photo must be under ${formatBytes(UPLOAD_MAX_BYTES)}`, code: "FILE_TOO_LARGE" });
+  }
+  if (code === "INVALID_IMAGE") {
+    return reply.status(415).send({ error: "Only JPEG, PNG, or WebP images are allowed.", code: "INVALID_IMAGE" });
+  }
+  throw err;
+}
+
+const publicUploadUrl = (path: string) =>
+  `${(process.env.API_BASE_URL || process.env.PUBLIC_BASE_URL || "").replace(/\/$/, "")}${path}`;
+
 app.post("/users/me/avatar", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (request, reply) => {
   const currentUser = await requireAuth(request, reply, prisma);
   if (currentUser.isDemo) return reply.status(403).send({ error: "Media uploads are not available in demo mode.", code: "DEMO_RESTRICTED" });
@@ -3032,28 +3064,18 @@ app.post("/users/me/avatar", { config: { rateLimit: { max: 10, timeWindow: "1 mi
   const data = await request.file();
   if (!data) return reply.status(400).send({ error: "No file uploaded", code: "NO_FILE" });
 
-  let saved;
+  let avatarPath: string;
   try {
-    saved = await saveUploadedFile(data.file, `avatars`, AVATAR_MAX_FILE_BYTES);
-  } catch (err: any) {
-    if (err.code === "FILE_TOO_LARGE") {
-      return reply.status(413).send({ error: `Profile photo must be under ${formatBytes(AVATAR_MAX_FILE_BYTES)}`, code: "FILE_TOO_LARGE" });
-    }
-    if (err.code === "INVALID_IMAGE") {
-      return reply.status(415).send({ error: "Only JPEG, PNG, or WebP images are allowed.", code: "INVALID_IMAGE" });
-    }
-    throw err;
+    avatarPath = await saveAvatar(await readUpload(data.file));
+  } catch (err) {
+    return sendUploadError(reply, err);
   }
 
   // Delete old avatar file if it was a local upload (URL may be absolute or relative)
   const existingUser = await prisma.user.findUnique({ where: { id: currentUser.id }, select: { avatarUrl: true } });
-  if (existingUser?.avatarUrl) {
-    const oldPath = existingUser.avatarUrl.replace(/^https?:\/\/[^/]+/, "");
-    if (oldPath.startsWith("/uploads/")) deleteUploadedFile(oldPath);
-  }
+  deleteUploadedFile(existingUser?.avatarUrl ?? null);
 
-  const publicBase = (process.env.API_BASE_URL || process.env.PUBLIC_BASE_URL || "").replace(/\/$/, "");
-  const avatarUrl = `${publicBase}${saved.urlPath}`;
+  const avatarUrl = publicUploadUrl(avatarPath);
 
   await prisma.user.update({ where: { id: currentUser.id }, data: { avatarUrl } });
 
@@ -3067,72 +3089,10 @@ app.post("/media/avatar-upload-url", async (_request, reply) => {
 });
 
 // ---------------------------------------------------------------------------
-// EXIF extraction helper — reads JPEG/PNG/WebP EXIF tags and image dimensions.
-// Returns null on any failure (missing EXIF is normal for screenshots/PNGs).
-// ---------------------------------------------------------------------------
-
-interface ExtractedExif {
-  width: number | null
-  height: number | null
-  exifData: Record<string, unknown> | null
-}
-
-async function extractImageMeta(filePath: string, mimeType: string): Promise<ExtractedExif> {
-  let width: number | null = null
-  let height: number | null = null
-  let exifData: Record<string, unknown> | null = null
-
-  try {
-    const buf = await readFile(filePath)
-
-    // Pixel dimensions via image-size (works for all three formats)
-    try {
-      const dims = imageSize(buf)
-      width = dims.width ?? null
-      height = dims.height ?? null
-    } catch { /* non-critical */ }
-
-    // EXIF metadata (mainly useful for JPEGs from cameras/phones)
-    if (mimeType === "image/jpeg" || mimeType === "image/webp") {
-      try {
-        const raw = await exifr.parse(buf, {
-          tiff: true, exif: true, gps: true, icc: false, iptc: false,
-          pick: [
-            "DateTimeOriginal", "CreateDate", "Make", "Model",
-            "LensModel", "FocalLength", "FNumber", "ExposureTime",
-            "ISO", "ISOSpeedRatings", "Flash", "WhiteBalance",
-            "Orientation", "ImageWidth", "ImageHeight",
-            "ExifImageWidth", "ExifImageHeight",
-            "GPSLatitude", "GPSLongitude", "GPSAltitude",
-            "GPSLatitudeRef", "GPSLongitudeRef",
-            "Software", "Artist", "Copyright",
-          ],
-        })
-        if (raw && typeof raw === "object") {
-          const exif: Record<string, unknown> = {}
-          for (const [k, v] of Object.entries(raw)) {
-            if (v !== undefined && v !== null) {
-              // Serialize Dates and plain values; skip binary buffers
-              if (v instanceof Date) exif[k] = v.toISOString()
-              else if (typeof v !== "object" || Array.isArray(v)) exif[k] = v
-              // GPS objects (lat/lng as objects) — flatten to string
-              else exif[k] = String(v)
-            }
-          }
-          if (Object.keys(exif).length > 0) exifData = exif
-        }
-      } catch { /* no EXIF is normal */ }
-    }
-  } catch { /* file read error is non-critical for uploads */ }
-
-  return { width, height, exifData }
-}
-
-// ---------------------------------------------------------------------------
 // POST /events/:eventId/media — upload a photo to an event (group media)
 // ---------------------------------------------------------------------------
 
-app.post("/events/:eventId/media", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (request, reply) => {
+app.post("/events/:eventId/media", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async (request, reply) => {
   const currentUser = await requireAuth(request, reply, prisma);
   const { eventId } = request.params as { eventId: string };
   if (currentUser.isDemo) return reply.status(403).send({ error: "Media uploads are not available in demo mode.", code: "DEMO_RESTRICTED" });
@@ -3167,56 +3127,47 @@ app.post("/events/:eventId/media", { config: { rateLimit: { max: 20, timeWindow:
     return reply.status(507).send({ error: `This group's storage limit of ${formatBytes(groupLimitBytes)} has been reached.`, code: "GROUP_STORAGE_FULL" });
   }
 
-  // Extract file and optional caption from multipart parts
-  let fileData: Awaited<ReturnType<typeof request.file>> | null = null;
+  // Each part has to be read before the next one arrives, so the file is read inside the loop
+  let photo: Buffer | undefined;
   let caption: string | undefined;
   let originalFilename: string | undefined;
-
-  for await (const part of request.parts()) {
-    if (part.type === "file") {
-      fileData = part as any;
-      originalFilename = part.filename;
-    } else if (part.type === "field" && part.fieldname === "caption") {
-      const raw = String(part.value ?? "").trim();
-      if (raw.length > 0) caption = raw.slice(0, 280);
-    }
-  }
-
-  if (!fileData) return reply.status(400).send({ error: "No file uploaded", code: "NO_FILE" });
-
   let saved;
   try {
-    const remaining = Math.min(MEDIA_GLOBAL_MAX_BYTES - globalUsed, groupLimitBytes - groupUsed);
-    saved = await saveUploadedFile((fileData as any).file, `media/${eventId}`, Math.min(MEDIA_MAX_FILE_BYTES, remaining));
-  } catch (err: any) {
-    if (err.code === "FILE_TOO_LARGE") {
-      return reply.status(413).send({ error: `File exceeds ${formatBytes(MEDIA_MAX_FILE_BYTES)} limit`, code: "FILE_TOO_LARGE" });
+    for await (const part of request.parts()) {
+      if (part.type === "file") {
+        originalFilename = part.filename;
+        photo = await readUpload(part.file);
+      } else if (part.fieldname === "caption") {
+        caption = String(part.value ?? "").trim().slice(0, 280) || undefined;
+      }
     }
-    if (err.code === "INVALID_IMAGE") {
-      return reply.status(415).send({ error: "Only JPEG, PNG, or WebP images are allowed.", code: "INVALID_IMAGE" });
-    }
-    throw err;
+    if (!photo) return reply.status(400).send({ error: "No file uploaded", code: "NO_FILE" });
+    saved = await savePhoto(photo, `media/${eventId}`);
+  } catch (err) {
+    return sendUploadError(reply, err);
   }
 
-  const publicBase = (process.env.API_BASE_URL || process.env.PUBLIC_BASE_URL || "").replace(/\/$/, "");
-  const url = `${publicBase}${saved.urlPath}`;
-
-  const { width, height, exifData } = await extractImageMeta(saved.path, saved.mimeType);
+  if (groupUsed + saved.sizeBytes > groupLimitBytes) {
+    deleteUploadedFile(saved.urlPath, saved.thumbPath);
+    return reply.status(507).send({ error: `This group's storage limit of ${formatBytes(groupLimitBytes)} has been reached.`, code: "GROUP_STORAGE_FULL" });
+  }
 
   const mediaAsset = await prisma.mediaAsset.create({
     data: {
       eventId,
       uploaderId: currentUser.id,
-      url,
-      filename: originalFilename || `upload.${saved.mimeType.split("/")[1]}`,
+      url: publicUploadUrl(saved.urlPath),
+      thumbUrl: publicUploadUrl(saved.thumbPath),
+      filename: originalFilename || "photo",
       sizeBytes: saved.sizeBytes,
       mimeType: saved.mimeType,
-      width,
-      height,
-      exifData: exifData !== null ? (exifData as object) : undefined,
+      width: saved.width,
+      height: saved.height,
+      exifData: saved.exifData !== null ? (saved.exifData as object) : undefined,
       caption,
     },
   });
+  await forgetCachedEvent(eventId, groupId);
 
   return reply.status(201).send({ mediaAsset });
 });
@@ -3306,7 +3257,7 @@ app.delete("/media/:assetId", async (request, reply) => {
     return reply.status(403).send({ error: "Not authorized to delete this asset", code: "FORBIDDEN" });
   }
 
-  deleteUploadedFile(asset.url);
+  deleteUploadedFile(asset.url, asset.thumbUrl);
   await prisma.mediaAsset.delete({ where: { id: assetId } });
   return reply.send({ success: true });
 });
@@ -3468,7 +3419,7 @@ app.get("/groups/:groupId/albums", async (request, reply) => {
     where: { groupId },
     orderBy: { createdAt: "desc" },
     include: {
-      coverAsset: { select: { id: true, url: true } },
+      coverAsset: { select: { id: true, url: true, thumbUrl: true } },
       _count: { select: { assets: { where: { asset: visible } } } },
     },
   });
@@ -3618,7 +3569,7 @@ app.delete("/groups/:groupId/media/:assetId", async (request, reply) => {
     return reply.status(403).send({ error: "Asset does not belong to this group", code: "FORBIDDEN" });
   }
 
-  deleteUploadedFile(asset.url);
+  deleteUploadedFile(asset.url, asset.thumbUrl);
   await prisma.mediaAsset.delete({ where: { id: assetId } });
   return reply.send({ success: true });
 });

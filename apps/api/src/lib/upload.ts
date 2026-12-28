@@ -1,8 +1,10 @@
-import { createWriteStream, existsSync, rmSync, unlinkSync, mkdirSync } from "fs";
-import { join, resolve } from "path";
+import { existsSync, rmSync, unlinkSync } from "fs";
+import { mkdir, readFile, writeFile } from "fs/promises";
 import { randomUUID } from "crypto";
-import { pipeline } from "stream/promises";
+import { join, resolve } from "path";
 import type { Readable } from "stream";
+import exifr from "exifr";
+import sharp from "sharp";
 
 // ============================================================================
 // Constants
@@ -10,31 +12,19 @@ import type { Readable } from "stream";
 
 export const UPLOAD_DIR = process.env.UPLOAD_DIR || "/var/www/gem/uploads";
 export const MEDIA_GLOBAL_MAX_BYTES = 20 * 1024 * 1024 * 1024; // 20 GB hard cap
-export const AVATAR_MAX_FILE_BYTES = 2 * 1024 * 1024;           // 2 MB for profile photos
-export const MEDIA_MAX_FILE_BYTES = 5 * 1024 * 1024;            // 5 MB per event photo
+export const UPLOAD_MAX_BYTES = 20 * 1024 * 1024; // largest photo accepted, before it's shrunk
 export const MEDIA_GROUP_DEFAULT_LIMIT_BYTES = 100 * 1024 * 1024; // 100 MB default per group
 export const MEDIA_GROUP_MAX_LIMIT_BYTES = 1 * 1024 * 1024 * 1024; // 1 GB max per group
 
-// ============================================================================
-// Allowed MIME types: PNG, JPEG, WebP only
-// ============================================================================
-
-export const ALLOWED_MIME_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-]);
-
-const MIME_TO_EXT: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png":  "png",
-  "image/webp": "webp",
-};
+const PHOTO_MAX_EDGE = 2560;
+const THUMB_MAX_EDGE = 480;
+const AVATAR_EDGE = 512;
+// A small file can unpack into a huge bitmap; 100 MP covers every phone camera
+const MAX_PIXELS = 100_000_000;
 
 // ============================================================================
 // File signature (magic byte) validation
-// Checks actual binary content — not the claimed MIME type or extension.
-// This prevents malware disguised as images from being stored.
+// Checks actual binary content, not the claimed MIME type or extension.
 // ============================================================================
 
 export function detectMimeFromSignature(buf: Buffer): string | null {
@@ -58,90 +48,132 @@ export function detectMimeFromSignature(buf: Buffer): string | null {
   return null;
 }
 
-// ============================================================================
-// Save a stream to disk, validate signature, enforce size limit.
-// Returns { path, mimeType, sizeBytes } or throws on validation failure.
-// ============================================================================
+const uploadError = (code: "FILE_TOO_LARGE" | "INVALID_IMAGE") => Object.assign(new Error(code), { code });
 
-export type SavedFile = {
-  path: string;    // absolute path on disk
-  urlPath: string; // path portion of the public URL (e.g. /uploads/media/...)
-  mimeType: string;
-  sizeBytes: number;
-};
-
-export async function saveUploadedFile(
-  stream: Readable,
-  subdir: string,  // relative to UPLOAD_DIR, e.g. "media/eventId" or "avatars"
-  maxBytes: number = MEDIA_MAX_FILE_BYTES,
-): Promise<SavedFile> {
-  const tempId = randomUUID();
-  const dir = join(UPLOAD_DIR, subdir);
-  mkdirSync(dir, { recursive: true });
-  const tempPath = join(dir, `${tempId}.tmp`);
-
-  let sizeBytes = 0;
+/** Reads an upload into memory, refusing anything over the limit or that isn't a photo. */
+export async function readUpload(stream: Readable & { truncated?: boolean }): Promise<Buffer> {
   const chunks: Buffer[] = [];
-
-  const writeStream = createWriteStream(tempPath);
-
-  // Collect bytes while writing to disk; track size and capture header
-  let headerCollected = false;
-  let headerBuf = Buffer.alloc(0);
-
-  await pipeline(
-    stream,
-    async function* (source) {
-      for await (const chunk of source) {
-        const c = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-        sizeBytes += c.length;
-        if (sizeBytes > maxBytes) {
-          writeStream.destroy();
-          if (existsSync(tempPath)) unlinkSync(tempPath);
-          throw Object.assign(new Error("FILE_TOO_LARGE"), { code: "FILE_TOO_LARGE" });
-        }
-        if (!headerCollected) {
-          headerBuf = Buffer.concat([headerBuf, c]);
-          if (headerBuf.length >= 12) headerCollected = true;
-        }
-        yield c;
-      }
-    },
-    writeStream,
-  );
-
-  // Validate file signature
-  const detectedMime = detectMimeFromSignature(headerBuf.length >= 12 ? headerBuf : Buffer.concat(chunks));
-  if (!detectedMime || !ALLOWED_MIME_TYPES.has(detectedMime)) {
-    if (existsSync(tempPath)) unlinkSync(tempPath);
-    throw Object.assign(new Error("INVALID_IMAGE"), { code: "INVALID_IMAGE" });
+  let size = 0;
+  for await (const chunk of stream) {
+    size += (chunk as Buffer).length;
+    // Keep draining after the limit so the request can still be answered
+    if (size <= UPLOAD_MAX_BYTES) chunks.push(chunk as Buffer);
   }
-
-  // Rename to final path with correct extension
-  const ext = MIME_TO_EXT[detectedMime] ?? "bin";
-  const finalName = `${tempId}.${ext}`;
-  const finalPath = join(dir, finalName);
-  const { renameSync } = await import("fs");
-  renameSync(tempPath, finalPath);
-
-  const urlPath = `/uploads/${subdir}/${finalName}`;
-
-  return { path: finalPath, urlPath, mimeType: detectedMime, sizeBytes };
+  if (stream.truncated || size > UPLOAD_MAX_BYTES) throw uploadError("FILE_TOO_LARGE");
+  const buf = Buffer.concat(chunks);
+  if (!detectMimeFromSignature(buf)) throw uploadError("INVALID_IMAGE");
+  return buf;
 }
 
 // ============================================================================
-// Delete a file from disk (best-effort, no throw on missing file)
+// Saving. Photos are always re-encoded, which drops all metadata, including
+// where they were taken.
 // ============================================================================
 
-export function deleteUploadedFile(url: string): void {
+const open = (buf: Buffer) => sharp(buf, { limitInputPixels: MAX_PIXELS }).rotate();
+
+async function encode<T>(work: () => Promise<T>): Promise<T> {
   try {
-    // Stored URLs may be absolute (https://api.example/uploads/...) or just the path
-    const relative = url.replace(/^https?:\/\/[^/]+/, "").replace(/^\/uploads\//, "");
-    const absPath = resolve(join(UPLOAD_DIR, relative));
-    if (!absPath.startsWith(resolve(UPLOAD_DIR) + "/")) return;
-    if (existsSync(absPath)) unlinkSync(absPath);
+    return await work();
   } catch {
-    // best-effort
+    throw uploadError("INVALID_IMAGE");
+  }
+}
+
+async function store(subdir: string, name: string, data: Buffer): Promise<string> {
+  const dir = join(UPLOAD_DIR, subdir);
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, name), data);
+  return `/uploads/${subdir}/${name}`;
+}
+
+export type SavedPhoto = {
+  urlPath: string; // e.g. /uploads/media/<eventId>/<file>
+  thumbPath: string;
+  mimeType: string;
+  sizeBytes: number; // photo and thumbnail together
+  width: number;
+  height: number;
+  exifData: Record<string, unknown> | null;
+};
+
+export async function savePhoto(buf: Buffer, subdir: string): Promise<SavedPhoto> {
+  const isJpeg = detectMimeFromSignature(buf) === "image/jpeg";
+  const { photo, thumb } = await encode(async () => {
+    const resized = open(buf).resize(PHOTO_MAX_EDGE, PHOTO_MAX_EDGE, { fit: "inside", withoutEnlargement: true });
+    const photo = await (isJpeg ? resized.jpeg({ quality: 84, mozjpeg: true }) : resized.webp({ quality: 86 }))
+      .toBuffer({ resolveWithObject: true });
+    const thumb = await open(buf)
+      .resize(THUMB_MAX_EDGE, THUMB_MAX_EDGE, { fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 74 })
+      .toBuffer();
+    return { photo, thumb };
+  });
+
+  const id = randomUUID();
+  const urlPath = await store(subdir, `${id}.${isJpeg ? "jpg" : "webp"}`, photo.data);
+  const thumbPath = await store(subdir, `${id}.thumb.webp`, thumb);
+  return {
+    urlPath,
+    thumbPath,
+    mimeType: isJpeg ? "image/jpeg" : "image/webp",
+    sizeBytes: photo.data.length + thumb.length,
+    width: photo.info.width,
+    height: photo.info.height,
+    exifData: await readCameraInfo(buf),
+  };
+}
+
+export async function saveAvatar(buf: Buffer): Promise<string> {
+  const avatar = await encode(() =>
+    open(buf).resize(AVATAR_EDGE, AVATAR_EDGE, { fit: "cover" }).webp({ quality: 82 }).toBuffer()
+  );
+  return store("avatars", `${randomUUID()}.webp`, avatar);
+}
+
+// Shown in the photo viewer. Location and owner names are left out on purpose.
+const CAMERA_TAGS = [
+  "DateTimeOriginal", "CreateDate", "Make", "Model", "LensModel",
+  "FocalLength", "FNumber", "ExposureTime", "ISO", "ISOSpeedRatings", "Flash", "WhiteBalance",
+];
+
+export async function readCameraInfo(buf: Buffer): Promise<Record<string, unknown> | null> {
+  try {
+    const raw = await exifr.parse(buf, { tiff: true, exif: true, gps: false, icc: false, iptc: false, pick: CAMERA_TAGS });
+    if (!raw || typeof raw !== "object") return null;
+    const info: Record<string, unknown> = {};
+    for (const key of CAMERA_TAGS) {
+      const value = (raw as Record<string, unknown>)[key];
+      if (value === undefined || value === null) continue;
+      info[key] = value instanceof Date ? value.toISOString() : typeof value === "object" ? String(value) : value;
+    }
+    return Object.keys(info).length > 0 ? info : null;
+  } catch {
+    return null; // no EXIF is normal
+  }
+}
+
+// ============================================================================
+// Deleting (best-effort)
+// ============================================================================
+
+/** Path on disk for a stored URL, or null if it points outside the uploads folder. */
+export function uploadedFilePath(url: string): string | null {
+  // Stored URLs may be absolute (https://api.example/uploads/...) or just the path
+  const path = url.replace(/^https?:\/\/[^/]+/, "");
+  if (!path.startsWith("/uploads/")) return null;
+  const absPath = resolve(join(UPLOAD_DIR, path.slice("/uploads/".length)));
+  return absPath.startsWith(resolve(UPLOAD_DIR) + "/") ? absPath : null;
+}
+
+export function deleteUploadedFile(...urls: Array<string | null>): void {
+  for (const url of urls) {
+    const absPath = url && uploadedFilePath(url);
+    try {
+      if (absPath && existsSync(absPath)) unlinkSync(absPath);
+    } catch {
+      // best-effort
+    }
   }
 }
 
@@ -154,6 +186,11 @@ export function deleteEventFiles(eventId: string): void {
     // best-effort
   }
 }
+
+export const readStoredFile = (url: string): Promise<Buffer> | null => {
+  const absPath = uploadedFilePath(url);
+  return absPath && existsSync(absPath) ? readFile(absPath) : null;
+};
 
 // ============================================================================
 // Format helpers

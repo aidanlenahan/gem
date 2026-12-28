@@ -71,7 +71,7 @@ export function createNotificationFanout({ prisma, log, io }: Deps) {
         select: { isPrivate: true, createdById: true, invites: { select: { userId: true } } },
       });
       if (!event) return [];
-      if (event.isPrivate) return [event.createdById, ...event.invites.map((i) => i.userId)];
+      if (event.isPrivate) return [event.createdById, ...event.invites.map((i) => i.userId)].filter((id) => id !== null);
     }
     return null;
   }

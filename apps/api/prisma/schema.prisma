@@ -125,7 +125,7 @@ model Membership {
 model Event {
   id              String         @id @default(cuid())
   groupId         String
-  createdById     String
+  createdById     String?
   title           String
   details         String?
   dateTime        DateTime
@@ -139,7 +139,7 @@ model Event {
 
   // Relations
   group           Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  createdBy       User           @relation(fields: [createdById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdBy       User?          @relation(fields: [createdById], references: [id], onDelete: SetNull, onUpdate: Cascade)
   rsvps           RSVP[]
   invites         EventInvite[]
   messages        Message[]
@@ -190,13 +190,13 @@ model EventInvite {
   id        String   @id @default(cuid())
   eventId   String
   userId    String
-  invitedById String
+  invitedById String?
   createdAt DateTime @default(now())
 
   // Relations
   event        Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
   invitedUser  User  @relation("invitedUser", fields: [userId], references: [id], onDelete: Cascade)
-  invitedBy    User  @relation("invitedBy", fields: [invitedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  invitedBy    User? @relation("invitedBy", fields: [invitedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
 
   @@unique([eventId, userId])
   @@index([eventId])
@@ -360,8 +360,9 @@ model UserNotificationPreference {
 model MediaAsset {
   id         String   @id @default(cuid())
   eventId    String
-  uploaderId String
+  uploaderId String?
   url        String
+  thumbUrl    String? // small version for grids; null on photos from before thumbnails
   filename   String
   sizeBytes  Int
   mimeType   String
@@ -373,7 +374,7 @@ model MediaAsset {
 
   // Relations
   event          Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  uploader       User               @relation(fields: [uploaderId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  uploader       User?              @relation(fields: [uploaderId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   likes          MediaAssetLike[]
   albumAssets    MediaAlbumAsset[]
   albumCoverOf   MediaAlbum[]       @relation("AlbumCover")
