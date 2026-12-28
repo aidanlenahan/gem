@@ -5,6 +5,8 @@ import type { PrismaClient } from "../generated/prisma/index.js";
 import type { FastifyBaseLogger } from "fastify";
 import type { Redis } from "ioredis";
 import { z } from "zod";
+import { AppError } from "./errors.js";
+import { requireChannelAccess } from "../middleware/authorization.js";
 
 // ---------------------------------------------------------------------------
 // JWT helpers for Socket.IO (not inside Fastify request lifecycle)
@@ -174,35 +176,16 @@ export function createChatServer(
       }
       const { channelId, groupId } = parsed.data;
       try {
-        const membership = await prisma.membership.findUnique({
-          where: { userId_groupId: { userId: user.id, groupId } },
-        });
-        if (!membership || membership.status !== "active") {
-          socket.emit("error", { code: "FORBIDDEN", message: "Not an active group member" });
-          return;
-        }
-        const channel = await prisma.channel.findFirst({
-          where: { id: channelId, groupId },
-        });
-        if (!channel) {
-          socket.emit("error", { code: "NOT_FOUND", message: "Channel not found" });
-          return;
-        }
-
-        if (channel.isInviteOnly) {
-          const subscription = await prisma.channelSubscription.findUnique({
-            where: { userId_channelId: { userId: user.id, channelId } },
-          });
-          if (!subscription) {
-            socket.emit("error", { code: "FORBIDDEN", message: "Not subscribed to this channel" });
-            return;
-          }
-        }
+        await requireChannelAccess(prisma, user.id, groupId, channelId);
 
         await socket.join(`channel:${channelId}`);
         socket.emit("joined:channel", { channelId });
         logger.info({ userId: user.id, channelId }, "Joined channel room");
       } catch (err) {
+        if (err instanceof AppError) {
+          socket.emit("error", { code: err.code ?? "FORBIDDEN", message: err.message });
+          return;
+        }
         logger.error(err, "join:channel error");
         socket.emit("error", { code: "INTERNAL", message: "Failed to join channel" });
       }
@@ -252,14 +235,29 @@ export function createChatServer(
           socket.emit("error", { code: "NOT_FOUND", message: "Channel not found" });
           return;
         }
-        // Check mute status
-        const muteMembership = await prisma.membership.findUnique({
-          where: { userId_groupId: { userId: user.id, groupId: channel.groupId } },
-          select: { mutedUntil: true },
-        });
-        if (muteMembership?.mutedUntil && muteMembership.mutedUntil > new Date()) {
+        // Membership or the channel invite may have ended since the room was joined
+        let access;
+        try {
+          access = await requireChannelAccess(prisma, user.id, channel.groupId, channelId);
+        } catch (err) {
+          if (!(err instanceof AppError)) throw err;
+          socket.leave(`channel:${channelId}`);
+          socket.emit("error", { code: "FORBIDDEN", message: err.message });
+          return;
+        }
+        if (access.membership.mutedUntil && access.membership.mutedUntil > new Date()) {
           socket.emit("error", { code: "MUTED", message: "You are muted in this group" });
           return;
+        }
+        if (replyToId) {
+          const target = await prisma.message.findFirst({
+            where: { id: replyToId, channelId },
+            select: { id: true },
+          });
+          if (!target) {
+            socket.emit("error", { code: "BAD_REQUEST", message: "The message you're replying to is gone" });
+            return;
+          }
         }
         const message = await prisma.message.create({
           data: {
@@ -269,7 +267,7 @@ export function createChatServer(
             ...(replyToId ? { replyToId } : {}),
           },
           include: {
-            user: { select: { id: true, name: true, email: true, avatarUrl: true } },
+            user: { select: { id: true, name: true, avatarUrl: true } },
             replyTo: { select: { id: true, content: true, user: { select: { id: true, name: true } } } },
           },
         });

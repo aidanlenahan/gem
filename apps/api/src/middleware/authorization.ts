@@ -75,3 +75,46 @@ export async function canAccessEvent(
     hasInvite,
   };
 }
+
+/** Events a plain member may see: public ones, their own, and ones they're invited to. */
+export function visibleEventWhere(userId: string, isAdmin: boolean) {
+  if (isAdmin) return {};
+  return {
+    OR: [
+      { isPrivate: false },
+      { createdById: userId },
+      { invites: { some: { userId } } },
+    ],
+  };
+}
+
+export const isAdminRole = (role: string) => (ADMIN_ROLES as readonly string[]).includes(role);
+
+/**
+ * Loads a channel in the group and checks the user may read it. Invite-only
+ * channels need a subscription, or an owner/admin role.
+ */
+export async function requireChannelAccess(
+  prisma: PrismaClient,
+  userId: string,
+  groupId: string,
+  channelId: string
+) {
+  const membership = await requireGroupMembership(prisma, userId, groupId);
+  const channel = await prisma.channel.findFirst({
+    where: { id: channelId, groupId },
+  });
+  if (!channel) throw new AppError(404, "Channel not found", "NOT_FOUND");
+
+  const isAdmin = isAdminRole(membership.role);
+  if (channel.isInviteOnly && !isAdmin) {
+    const subscription = await prisma.channelSubscription.findUnique({
+      where: { userId_channelId: { userId, channelId } },
+      select: { id: true },
+    });
+    if (!subscription) {
+      throw new AppError(403, "This channel is invite-only", "CHANNEL_INVITE_ONLY");
+    }
+  }
+  return { membership, channel, isAdmin };
+}

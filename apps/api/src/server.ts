@@ -94,8 +94,11 @@ import { requireAuth } from "./middleware/auth.js";
 import { makeCache } from "./lib/cache.js";
 import {
   canAccessEvent,
+  isAdminRole,
+  requireChannelAccess,
   requireGroupMembership,
   requireRole,
+  visibleEventWhere,
 } from "./middleware/authorization.js";
 import {
   checkDatabase,
@@ -6587,7 +6590,12 @@ app.get("/groups/:groupId/channels", async (request, reply) => {
   const callerMembership = await requireGroupMembership(prisma, currentUser.id, params.groupId);
 
   const channels = await prisma.channel.findMany({
-    where: { groupId: params.groupId },
+    where: {
+      groupId: params.groupId,
+      ...(isAdminRole(callerMembership.role)
+        ? {}
+        : { OR: [{ isInviteOnly: false }, { subscriptions: { some: { userId: currentUser.id } } }] }),
+    },
     include: {
       _count: { select: { subscriptions: true, messages: true } },
       subscriptions: {
@@ -6668,15 +6676,7 @@ app.post("/groups/:groupId/channels/:channelId/subscribe", { config: { rateLimit
   const currentUser = await requireAuth(request, reply, prisma);
   const params = await validateRequest(channelParamsSchema, request.params);
 
-  await requireGroupMembership(prisma, currentUser.id, params.groupId);
-
-  const channel = await prisma.channel.findFirst({
-    where: { id: params.channelId, groupId: params.groupId },
-  });
-
-  if (!channel) {
-    return reply.status(404).send({ error: "Channel not found", code: "NOT_FOUND" });
-  }
+  await requireChannelAccess(prisma, currentUser.id, params.groupId, params.channelId);
 
   const subscription = await prisma.channelSubscription.upsert({
     where: { userId_channelId: { userId: currentUser.id, channelId: params.channelId } },
@@ -6807,20 +6807,12 @@ app.get("/groups/:groupId/channels/:channelId/messages", async (request, reply) 
   const params = await validateRequest(channelParamsSchema, request.params);
   const query = await validateRequest(channelMessagesQuerySchema, request.query);
 
-  await requireGroupMembership(prisma, currentUser.id, params.groupId);
-
-  const channel = await prisma.channel.findFirst({
-    where: { id: params.channelId, groupId: params.groupId },
-  });
-
-  if (!channel) {
-    return reply.status(404).send({ error: "Channel not found", code: "NOT_FOUND" });
-  }
+  await requireChannelAccess(prisma, currentUser.id, params.groupId, params.channelId);
 
   let cursorFilter: object | undefined;
   if (query.before) {
-    const ref = await prisma.message.findUnique({
-      where: { id: query.before },
+    const ref = await prisma.message.findFirst({
+      where: { id: query.before, channelId: params.channelId },
       select: { createdAt: true },
     });
     if (ref) {
@@ -6850,7 +6842,7 @@ app.post("/groups/:groupId/channels/:channelId/read", { config: { rateLimit: { m
   const currentUser = await requireAuth(request, reply, prisma);
   const params = await validateRequest(channelParamsSchema, request.params);
 
-  await requireGroupMembership(prisma, currentUser.id, params.groupId);
+  await requireChannelAccess(prisma, currentUser.id, params.groupId, params.channelId);
 
   await prisma.channelReadState.upsert({
     where: { userId_channelId: { userId: currentUser.id, channelId: params.channelId } },
@@ -6872,7 +6864,7 @@ app.delete("/groups/:groupId/channels/:channelId/messages/:messageId", async (re
   const currentUser = await requireAuth(request, reply, prisma);
   const params = await validateRequest(messageParamsSchema, request.params);
 
-  await requireGroupMembership(prisma, currentUser.id, params.groupId);
+  await requireChannelAccess(prisma, currentUser.id, params.groupId, params.channelId);
 
   const message = await prisma.message.findFirst({
     where: { id: params.messageId, channelId: params.channelId },
@@ -6905,6 +6897,8 @@ app.patch("/groups/:groupId/channels/:channelId/messages/:messageId", { config: 
   const params = await validateRequest(messageParamsSchema, request.params);
   const body = await validateRequest(editMessageBodySchema, request.body);
 
+  await requireChannelAccess(prisma, currentUser.id, params.groupId, params.channelId);
+
   const message = await prisma.message.findFirst({
     where: { id: params.messageId, channelId: params.channelId },
   });
@@ -6936,7 +6930,7 @@ app.post("/groups/:groupId/channels/:channelId/messages/:messageId/pin", async (
   const currentUser = await requireAuth(request, reply, prisma);
   const params = await validateRequest(messageParamsSchema, request.params);
 
-  const membership = await requireGroupMembership(prisma, currentUser.id, params.groupId);
+  const { membership } = await requireChannelAccess(prisma, currentUser.id, params.groupId, params.channelId);
   const isAdminOrOwner = membership.role === "owner" || membership.role === "admin";
   if (!isAdminOrOwner) {
     return reply.status(403).send({ error: "Admin or owner required", code: "FORBIDDEN" });
@@ -6975,7 +6969,7 @@ app.post("/groups/:groupId/channels/:channelId/messages/:messageId/react", { con
   const params = await validateRequest(messageParamsSchema, request.params);
   const body = await validateRequest(reactBodySchema, request.body);
 
-  await requireGroupMembership(prisma, currentUser.id, params.groupId);
+  await requireChannelAccess(prisma, currentUser.id, params.groupId, params.channelId);
 
   const message = await prisma.message.findFirst({
     where: { id: params.messageId, channelId: params.channelId },
@@ -7058,7 +7052,7 @@ app.put("/groups/:groupId/channels/:channelId/subscribers/:userId", async (reque
   const currentUser = await requireAuth(request, reply, prisma);
   const params = await validateRequest(subscriberParamsSchema, request.params);
 
-  const membership = await requireGroupMembership(prisma, currentUser.id, params.groupId);
+  const { membership } = await requireChannelAccess(prisma, currentUser.id, params.groupId, params.channelId);
   const isAdminOrOwner = membership.role === "owner" || membership.role === "admin";
   if (!isAdminOrOwner) {
     return reply.status(403).send({ error: "Admin or owner required", code: "FORBIDDEN" });
@@ -7085,7 +7079,7 @@ app.delete("/groups/:groupId/channels/:channelId/subscribers/:userId", async (re
   const currentUser = await requireAuth(request, reply, prisma);
   const params = await validateRequest(subscriberParamsSchema, request.params);
 
-  const membership = await requireGroupMembership(prisma, currentUser.id, params.groupId);
+  const { membership } = await requireChannelAccess(prisma, currentUser.id, params.groupId, params.channelId);
   const isAdminOrOwner = membership.role === "owner" || membership.role === "admin";
   if (!isAdminOrOwner) {
     return reply.status(403).send({ error: "Admin or owner required", code: "FORBIDDEN" });
