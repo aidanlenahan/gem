@@ -63,11 +63,12 @@ function sanitizeForLog(s: string, maxLen = 200): string {
 import multipart from "@fastify/multipart";
 import { createReadStream, readFileSync } from "fs";
 import { readFile, stat } from "fs/promises";
-import { join, resolve } from "path";
+import { join, relative, resolve, sep } from "path";
 import exifr from "exifr";
 import { imageSize } from "image-size";
 import {
   saveUploadedFile,
+  deleteEventFiles,
   deleteUploadedFile,
   UPLOAD_DIR,
   AVATAR_MAX_FILE_BYTES,
@@ -81,7 +82,7 @@ import {
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { Queue, Worker } from "bullmq";
-import { errorHandler } from "./lib/errors.js";
+import { AppError, errorHandler } from "./lib/errors.js";
 import { validateRequest, schemas } from "./lib/validation.js";
 import { assertTagsInGroup } from "./lib/tags.js";
 import { rateLimitKey, rateLimitMax } from "./lib/rateLimit.js";
@@ -3293,7 +3294,7 @@ async function getGlobalMediaUsedBytes(): Promise<number> {
 // ---------------------------------------------------------------------------
 
 app.get("/uploads/*", { config: { rateLimit: { max: 300, timeWindow: "1 minute" } } }, async (request, reply) => {
-  await requireAuth(request, reply, prisma);
+  const currentUser = await requireAuth(request, reply, prisma);
 
   const relativePath = (request.params as Record<string, string>)["*"];
   if (!relativePath) {
@@ -3304,6 +3305,10 @@ app.get("/uploads/*", { config: { rateLimit: { max: 300, timeWindow: "1 minute" 
   if (!absPath.startsWith(resolve(UPLOAD_DIR) + "/")) {
     return reply.status(400).send({ error: "Invalid path" });
   }
+  // Event photos follow the event: members only, and invitees only when it's private
+  const [area, eventId] = relative(resolve(UPLOAD_DIR), absPath).split(sep);
+  if (area === "media") await canAccessEvent(prisma, eventId, currentUser.id);
+
   try {
     const fileStat = await stat(absPath);
     if (!fileStat.isFile()) return reply.status(404).send({ error: "Not found" });
@@ -3317,7 +3322,9 @@ app.get("/uploads/*", { config: { rateLimit: { max: 300, timeWindow: "1 minute" 
 
     reply.header("Content-Type", contentType);
     reply.header("Content-Length", fileStat.size);
-    reply.header("Cache-Control", "public, max-age=31536000, immutable");
+    // Browser only. A shared cache like Cloudflare would serve these without the checks above.
+    reply.header("Cache-Control", "private, max-age=86400, immutable");
+    reply.header("CDN-Cache-Control", "no-store");
     // Allow cross-origin image loading (overrides helmet's same-origin default)
     reply.header("Cross-Origin-Resource-Policy", "cross-origin");
     return reply.send(createReadStream(absPath)); // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write
@@ -3734,12 +3741,12 @@ app.get("/groups/:groupId/photos", async (request, reply) => {
   const currentUser = await requireAuth(request, reply, prisma);
   const { groupId } = request.params as { groupId: string };
 
-  await requireGroupMembership(prisma, currentUser.id, groupId);
+  const membership = await requireGroupMembership(prisma, currentUser.id, groupId);
 
   const query = await validateRequest(photosQuerySchema, request.query);
 
   const media = await prisma.mediaAsset.findMany({
-    where: { event: { groupId } },
+    where: { event: { groupId, ...visibleEventWhere(currentUser.id, isAdminRole(membership.role)) } },
     include: {
       uploader: { select: { id: true, name: true, avatarUrl: true } },
       event: { select: { id: true, title: true } },
@@ -3758,21 +3765,38 @@ app.get("/groups/:groupId/photos", async (request, reply) => {
 // Media Albums
 // ============================================================================
 
+async function requireAlbum(groupId: string, albumId: string) {
+  const album = await prisma.mediaAlbum.findFirst({ where: { id: albumId, groupId }, select: { id: true } });
+  if (!album) throw new AppError(404, "Album not found", "NOT_FOUND");
+}
+
 // GET /groups/:groupId/albums — list albums with cover, count
 app.get("/groups/:groupId/albums", async (request, reply) => {
   const currentUser = await requireAuth(request, reply, prisma);
   const { groupId } = request.params as { groupId: string };
-  await requireGroupMembership(prisma, currentUser.id, groupId);
+  const membership = await requireGroupMembership(prisma, currentUser.id, groupId);
+  const visible = { event: { groupId, ...visibleEventWhere(currentUser.id, isAdminRole(membership.role)) } };
 
   const albums = await prisma.mediaAlbum.findMany({
     where: { groupId },
     orderBy: { createdAt: "desc" },
     include: {
       coverAsset: { select: { id: true, url: true } },
-      _count: { select: { assets: true } },
+      _count: { select: { assets: { where: { asset: visible } } } },
     },
   });
-  return reply.send({ albums: albums.map((a) => ({ ...a, photoCount: a._count.assets, _count: undefined })) });
+  const coverIds = albums.flatMap((a) => (a.coverAssetId ? [a.coverAssetId] : []));
+  const shownCovers = new Set(
+    (await prisma.mediaAsset.findMany({ where: { id: { in: coverIds }, ...visible }, select: { id: true } })).map((c) => c.id)
+  );
+  return reply.send({
+    albums: albums.map((a) => ({
+      ...a,
+      coverAsset: a.coverAssetId && shownCovers.has(a.coverAssetId) ? a.coverAsset : null,
+      photoCount: a._count.assets,
+      _count: undefined,
+    })),
+  });
 });
 
 // POST /groups/:groupId/albums — admin creates album
@@ -3796,6 +3820,7 @@ app.patch("/groups/:groupId/albums/:albumId", async (request, reply) => {
   const { groupId, albumId } = request.params as { groupId: string; albumId: string };
   const membership = await requireGroupMembership(prisma, currentUser.id, groupId);
   requireRole(membership.role, ["owner", "admin"]);
+  await requireAlbum(groupId, albumId);
 
   const body = z.object({
     name: z.string().min(1).max(80).optional(),
@@ -3803,9 +3828,14 @@ app.patch("/groups/:groupId/albums/:albumId", async (request, reply) => {
     coverAssetId: z.string().nullable().optional(),
   }).parse(request.body);
 
+  if (body.coverAssetId) {
+    const cover = await prisma.mediaAsset.findFirst({ where: { id: body.coverAssetId, event: { groupId } }, select: { id: true } });
+    if (!cover) return reply.status(404).send({ error: "Asset not found in this group", code: "NOT_FOUND" });
+  }
+
   const album = await prisma.mediaAlbum.update({
     where: { id: albumId },
-    data: { name: body.name, description: body.description ?? undefined, coverAssetId: body.coverAssetId ?? undefined },
+    data: { name: body.name, description: body.description, coverAssetId: body.coverAssetId },
   });
   return reply.send({ album });
 });
@@ -3816,6 +3846,7 @@ app.delete("/groups/:groupId/albums/:albumId", async (request, reply) => {
   const { groupId, albumId } = request.params as { groupId: string; albumId: string };
   const membership = await requireGroupMembership(prisma, currentUser.id, groupId);
   requireRole(membership.role, ["owner", "admin"]);
+  await requireAlbum(groupId, albumId);
 
   await prisma.mediaAlbum.delete({ where: { id: albumId } });
   return reply.send({ success: true });
@@ -3825,10 +3856,14 @@ app.delete("/groups/:groupId/albums/:albumId", async (request, reply) => {
 app.get("/groups/:groupId/albums/:albumId/photos", async (request, reply) => {
   const currentUser = await requireAuth(request, reply, prisma);
   const { groupId, albumId } = request.params as { groupId: string; albumId: string };
-  await requireGroupMembership(prisma, currentUser.id, groupId);
+  const membership = await requireGroupMembership(prisma, currentUser.id, groupId);
+  await requireAlbum(groupId, albumId);
 
   const albumAssets = await prisma.mediaAlbumAsset.findMany({
-    where: { albumId },
+    where: {
+      albumId,
+      asset: { event: { groupId, ...visibleEventWhere(currentUser.id, isAdminRole(membership.role)) } },
+    },
     orderBy: { addedAt: "desc" },
     include: {
       asset: {
@@ -3848,6 +3883,7 @@ app.post("/groups/:groupId/albums/:albumId/assets", { config: { rateLimit: { max
   const { groupId, albumId } = request.params as { groupId: string; albumId: string };
   const membership = await requireGroupMembership(prisma, currentUser.id, groupId);
   requireRole(membership.role, ["owner", "admin"]);
+  await requireAlbum(groupId, albumId);
 
   const { assetId } = z.object({ assetId: z.string() }).parse(request.body);
 
@@ -3869,6 +3905,7 @@ app.delete("/groups/:groupId/albums/:albumId/assets/:assetId", async (request, r
   const { groupId, albumId, assetId } = request.params as { groupId: string; albumId: string; assetId: string };
   const membership = await requireGroupMembership(prisma, currentUser.id, groupId);
   requireRole(membership.role, ["owner", "admin"]);
+  await requireAlbum(groupId, albumId);
 
   await prisma.mediaAlbumAsset.deleteMany({ where: { albumId, assetId } });
   return reply.send({ success: true });
@@ -3992,7 +4029,7 @@ app.get("/events/:id", async (request, reply) => {
     where: { userId_groupId: { userId: currentUser.id, groupId: event.groupId } },
   });
 
-  if (!membership) {
+  if (!membership || membership.status !== "active") {
     return reply.status(403).send({ error: "Access denied" });
   }
 
@@ -4238,6 +4275,7 @@ app.delete("/events/:id", async (request, reply) => {
   }
 
   await prisma.event.delete({ where: { id: params.id } });
+  deleteEventFiles(params.id);
   await cancelEventStartNotification(params.id);
   await queueCalendarSync(access.event.groupId, "event_deleted", params.id);
   await Promise.all([
@@ -4466,7 +4504,7 @@ app.get("/events/:id/attendance", async (request, reply) => {
       rsvps: {
         include: {
           user: {
-            select: { id: true, name: true, email: true },
+            select: { id: true, name: true, avatarUrl: true },
           },
         },
       },
@@ -4718,28 +4756,13 @@ app.get("/groups/:groupId/calendar.ics", async (request, reply) => {
     where: {
       groupId: params.groupId,
       dateTime: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
-    },
-    include: {
-      invites: true,
+      ...visibleEventWhere(currentUser.id, isAdminRole(membership.role)),
     },
     orderBy: { dateTime: "asc" },
   });
 
-  const filtered = events.filter((event) => {
-    const isAdmin = ["owner", "admin"].includes(membership.role);
-    if (isAdmin || event.createdById === currentUser.id) {
-      return true;
-    }
-
-    if (event.invites.length === 0) {
-      return true;
-    }
-
-    return event.invites.some((invite) => invite.userId === currentUser.id);
-  });
-
   const ics = buildIcsCalendar(
-    filtered.map((event) => ({
+    events.map((event) => ({
       id: event.id,
       title: event.title,
       details: event.details,
@@ -5268,7 +5291,14 @@ app.delete("/groups/:groupId", async (request, reply) => {
   const membership = await requireGroupMembership(prisma, currentUser.id, params.groupId);
   requireRole(membership.role, ["owner"]);
 
+  const events = await prisma.event.findMany({ where: { groupId: params.groupId }, select: { id: true } });
+  const channels = await prisma.channel.findMany({ where: { groupId: params.groupId }, select: { id: true } });
   await prisma.group.delete({ where: { id: params.groupId } });
+  for (const event of events) {
+    deleteEventFiles(event.id);
+    await cancelEventStartNotification(event.id);
+  }
+  for (const channel of channels) chatIo?.in(`channel:${channel.id}`).socketsLeave(`channel:${channel.id}`);
   await cache.del(`cache:group:${params.groupId}`, `cache:groups:${currentUser.id}`);
   return reply.status(204).send();
 });
@@ -5305,7 +5335,7 @@ app.post("/groups/:groupId/members", async (request, reply) => {
       role: "member",
     },
     include: {
-      user: { select: { id: true, email: true, name: true } },
+      user: { select: { id: true, name: true } },
     },
   });
 
@@ -5373,7 +5403,7 @@ app.patch("/groups/:groupId/members/:userId/role", async (request, reply) => {
     where: { userId_groupId: { userId: params.userId, groupId: params.groupId } },
     data: { role: body.role },
     include: {
-      user: { select: { id: true, email: true, name: true, avatarUrl: true } },
+      user: { select: { id: true, name: true, avatarUrl: true } },
     },
   });
 
@@ -5607,7 +5637,7 @@ app.post("/groups/:groupId/members/:userId/approve", { config: { rateLimit: { ma
     prisma.membership.update({
       where: { userId_groupId: { userId: params.userId, groupId: params.groupId } },
       data: { status: "active" },
-      include: { user: { select: { id: true, name: true, email: true, avatarUrl: true } } },
+      include: { user: { select: { id: true, name: true, avatarUrl: true } } },
     }),
     prisma.group.findUnique({ where: { id: params.groupId }, select: { name: true } }),
   ]);
@@ -5648,7 +5678,6 @@ app.post("/groups/:groupId/members/:userId/approve", { config: { rateLimit: { ma
     membership: {
       userId: updated.user.id,
       name: updated.user.name,
-      email: updated.user.email,
       avatarUrl: updated.user.avatarUrl,
       role: updated.role,
       status: updated.status,
@@ -6862,7 +6891,7 @@ app.get("/groups/:groupId/channels/:channelId/messages", async (request, reply) 
     orderBy: { createdAt: "desc" },
     take: query.limit + 1,
     include: {
-      user: { select: { id: true, name: true, email: true, avatarUrl: true } },
+      user: { select: { id: true, name: true, avatarUrl: true } },
       reactions: { select: { userId: true, emoji: true } },
       replyTo: { select: { id: true, content: true, user: { select: { id: true, name: true } } } },
     },
@@ -6949,7 +6978,7 @@ app.patch("/groups/:groupId/channels/:channelId/messages/:messageId", { config: 
   const updated = await prisma.message.update({
     where: { id: params.messageId },
     data: { content: body.content.trim() },
-    include: { user: { select: { id: true, name: true, email: true, avatarUrl: true } } },
+    include: { user: { select: { id: true, name: true, avatarUrl: true } } },
   });
 
   chatIo?.to(`channel:${params.channelId}`).emit("channel:message:edited", {
@@ -6975,7 +7004,7 @@ app.post("/groups/:groupId/channels/:channelId/messages/:messageId/pin", async (
 
   const message = await prisma.message.findFirst({
     where: { id: params.messageId, channelId: params.channelId },
-    include: { user: { select: { id: true, name: true, email: true, avatarUrl: true } } },
+    include: { user: { select: { id: true, name: true, avatarUrl: true } } },
   });
   if (!message) {
     return reply.status(404).send({ error: "Message not found", code: "NOT_FOUND" });
@@ -6984,7 +7013,7 @@ app.post("/groups/:groupId/channels/:channelId/messages/:messageId/pin", async (
   const updated = await prisma.message.update({
     where: { id: params.messageId },
     data: { pinned: !message.pinned },
-    include: { user: { select: { id: true, name: true, email: true, avatarUrl: true } } },
+    include: { user: { select: { id: true, name: true, avatarUrl: true } } },
   });
 
   chatIo?.to(`channel:${params.channelId}`).emit("channel:message:pinned", {
@@ -7072,7 +7101,7 @@ app.get("/groups/:groupId/channels/:channelId/subscribers", async (request, repl
 
   const subscriptions = await prisma.channelSubscription.findMany({
     where: { channelId: params.channelId },
-    include: { user: { select: { id: true, name: true, email: true, avatarUrl: true } } },
+    include: { user: { select: { id: true, name: true, avatarUrl: true } } },
   });
 
   return reply.send({ subscribers: subscriptions.map((s) => s.user), isAdmin: isAdminOrOwner });

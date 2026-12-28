@@ -1,5 +1,5 @@
-import { createWriteStream, existsSync, unlinkSync, mkdirSync } from "fs";
-import { join } from "path";
+import { createWriteStream, existsSync, rmSync, unlinkSync, mkdirSync } from "fs";
+import { join, resolve } from "path";
 import { randomUUID } from "crypto";
 import { pipeline } from "stream/promises";
 import type { Readable } from "stream";
@@ -133,11 +133,23 @@ export async function saveUploadedFile(
 // Delete a file from disk (best-effort, no throw on missing file)
 // ============================================================================
 
-export function deleteUploadedFile(urlPath: string): void {
+export function deleteUploadedFile(url: string): void {
   try {
-    const relative = urlPath.replace(/^\/uploads\//, "");
-    const absPath = join(UPLOAD_DIR, relative);
+    // Stored URLs may be absolute (https://api.example/uploads/...) or just the path
+    const relative = url.replace(/^https?:\/\/[^/]+/, "").replace(/^\/uploads\//, "");
+    const absPath = resolve(join(UPLOAD_DIR, relative));
+    if (!absPath.startsWith(resolve(UPLOAD_DIR) + "/")) return;
     if (existsSync(absPath)) unlinkSync(absPath);
+  } catch {
+    // best-effort
+  }
+}
+
+/** Removes every photo file of a deleted event. */
+export function deleteEventFiles(eventId: string): void {
+  if (!/^[\w-]+$/.test(eventId)) return;
+  try {
+    rmSync(join(UPLOAD_DIR, "media", eventId), { recursive: true, force: true });
   } catch {
     // best-effort
   }
