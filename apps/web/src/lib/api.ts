@@ -116,6 +116,33 @@ export function getApiErrorMessage(error: unknown, fallback: string): string {
   return fallback
 }
 
+let refreshInFlight: Promise<boolean> | null = null
+
+/**
+ * Renews the session cookie. Everything that needs it at the same moment (a page
+ * full of queries, the chat socket) shares one request.
+ */
+export function refreshSession(): Promise<boolean> {
+  // fetch() only rejects on network failure, so `ok` has to be checked too
+  refreshInFlight ??= fetch(`${resolveApiBaseUrl()}/auth/refresh`, { method: 'POST', credentials: 'include' })
+    .then((res) => res.ok)
+    .finally(() => { refreshInFlight = null })
+  return refreshInFlight
+}
+
+export function announceSessionExpired() {
+  window.dispatchEvent(new CustomEvent('auth:expired'))
+}
+
+// Other 401s mean a wrong password or code, which a new session wouldn't fix
+const SESSION_ERRORS = new Set(['UNAUTHORIZED', 'SESSION_REVOKED'])
+
+async function isSessionError(res: Response) {
+  if (res.status !== 401) return false
+  const { data } = await readJsonResponse(res.clone())
+  return SESSION_ERRORS.has((data as { code?: string } | null)?.code ?? 'UNAUTHORIZED')
+}
+
 /**
  * Typed fetch wrapper used by all app UI hooks.
  * Auth is handled via HttpOnly cookie — no Authorization header needed.
@@ -147,23 +174,16 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}, _isRetry
     )
   }
 
-  // Don't intercept 401s on credential-checking endpoints — they legitimately
-  // return 401 for wrong password, not for session expiry.
-  const skipRefresh = ['/auth/refresh', '/auth/login', '/auth/change-password']
-  if (res.status === 401 && !_isRetry && !skipRefresh.includes(path)) {
-    // Attempt silent token refresh once, then retry the original request.
-    // fetch() only rejects on network failure — a 401/403 from /auth/refresh
-    // resolves normally, so check `ok` explicitly or the logout signal never fires.
-    let refreshed = false
+  if (!_isRetry && await isSessionError(res)) {
+    let refreshed: boolean
     try {
-      const refreshRes = await fetch(`${base}/auth/refresh`, { method: 'POST', credentials: 'include' })
-      refreshed = refreshRes.ok
+      refreshed = await refreshSession()
     } catch {
-      refreshed = false
+      // Lost the network halfway: the session may be fine, so don't sign anyone out
+      throw new ApiError(0, 'NETWORK_ERROR', 'Network request failed')
     }
     if (!refreshed) {
-      // Refresh failed — signal the app to log the user out.
-      window.dispatchEvent(new CustomEvent('auth:expired'))
+      announceSessionExpired()
       throw new ApiError(401, 'UNAUTHORIZED', 'Session expired')
     }
     return apiFetch<T>(path, init, true)

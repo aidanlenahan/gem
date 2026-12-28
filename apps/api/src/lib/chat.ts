@@ -1,7 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "crypto";
 import type { Server as HTTPServer } from "http";
 import { Server as SocketIOServer, Socket } from "socket.io";
-import type { PrismaClient } from "../generated/prisma/index.js";
+import type { Prisma, PrismaClient } from "../generated/prisma/index.js";
 import type { FastifyBaseLogger } from "fastify";
 import type { Redis } from "ioredis";
 import { z } from "zod";
@@ -49,6 +49,7 @@ const SendMessageSchema = z.object({
   channelId: z.string().min(1),
   content: z.string().min(1).max(2000),
   replyToId: z.string().min(1).nullable().optional(),
+  clientId: z.string().min(1).max(64).optional(), // the app's own id, sent back so it can match the two
 }).strict();
 
 const ViewingSchema = z.object({
@@ -138,6 +139,29 @@ export function disconnectUser(io: SocketIOServer | undefined, userId: string) {
 /** Closes the connections opened with one access token. */
 export function disconnectSession(io: SocketIOServer | undefined, token: string) {
   io?.in(sessionRoom(token)).disconnectSockets(true);
+}
+
+const messageInclude = {
+  user: { select: { id: true, name: true, avatarUrl: true } },
+  replyTo: { select: { id: true, content: true, user: { select: { id: true, name: true } } } },
+  reactions: { select: { userId: true, emoji: true } },
+} satisfies Prisma.MessageInclude;
+
+/** Only what the app needs; server-only fields stay here. */
+function toChatMessage(message: Prisma.MessageGetPayload<{ include: typeof messageInclude }>) {
+  return {
+    id: message.id,
+    channelId: message.channelId,
+    userId: message.userId,
+    content: message.content,
+    pinned: message.pinned,
+    replyToId: message.replyToId,
+    createdAt: message.createdAt,
+    updatedAt: message.updatedAt,
+    user: message.user,
+    replyTo: message.replyTo,
+    reactions: message.reactions,
+  };
 }
 
 const viewingRoom = (channelId: string) => `viewing:${channelId}`;
@@ -267,20 +291,26 @@ export function createChatServer(
     });
 
     // -- channel:message:send -------------------------------------------
-    socket.on("channel:message:send", async (data: unknown) => {
+    // One at a time, so quick messages keep the order they were typed in
+    let sending: Promise<void> = Promise.resolve();
+    socket.on("channel:message:send", (data: unknown) => {
+      sending = sending.then(() => sendMessage(data)).catch((err) => logger.error(err, "channel:message:send error"));
+    });
+
+    const sendMessage = async (data: unknown): Promise<void> => {
       const parsed = SendMessageSchema.safeParse(data);
       if (!parsed.success) {
         socket.emit("error", { code: "BAD_REQUEST", message: "Invalid channel message payload" });
         return;
       }
-      const { channelId, content, replyToId } = parsed.data;
+      const { channelId, content, replyToId, clientId } = parsed.data;
       const trimmed = content.trim();
       if (!trimmed) {
-        socket.emit("error", { code: "BAD_REQUEST", message: "Message content is empty" });
+        socket.emit("error", { code: "BAD_REQUEST", message: "Message content is empty", clientId });
         return;
       }
       if (!socket.rooms.has(`channel:${channelId}`)) {
-        socket.emit("error", { code: "FORBIDDEN", message: "Join the channel room first" });
+        socket.emit("error", { code: "FORBIDDEN", message: "Join the channel room first", clientId });
         return;
       }
       const quota = await consumeChatQuota(redis, user.id);
@@ -289,6 +319,7 @@ export function createChatServer(
           code: "RATE_LIMITED",
           message: `Too many messages. Try again in ${quota.retryAfterSeconds}s`,
           retryAfterSeconds: quota.retryAfterSeconds,
+          clientId,
         });
         return;
       }
@@ -298,7 +329,7 @@ export function createChatServer(
           select: { id: true, groupId: true },
         });
         if (!channel) {
-          socket.emit("error", { code: "NOT_FOUND", message: "Channel not found" });
+          socket.emit("error", { code: "NOT_FOUND", message: "Channel not found", clientId });
           return;
         }
         // Membership or the channel invite may have ended since the room was joined
@@ -308,11 +339,11 @@ export function createChatServer(
         } catch (err) {
           if (!(err instanceof AppError)) throw err;
           socket.leave(`channel:${channelId}`);
-          socket.emit("error", { code: "FORBIDDEN", message: err.message });
+          socket.emit("error", { code: "FORBIDDEN", message: err.message, clientId });
           return;
         }
         if (access.membership.mutedUntil && access.membership.mutedUntil > new Date()) {
-          socket.emit("error", { code: "MUTED", message: "You are muted in this group" });
+          socket.emit("error", { code: "MUTED", message: "You are muted in this group", clientId });
           return;
         }
         if (replyToId) {
@@ -321,7 +352,17 @@ export function createChatServer(
             select: { id: true },
           });
           if (!target) {
-            socket.emit("error", { code: "BAD_REQUEST", message: "The message you're replying to is gone" });
+            socket.emit("error", { code: "BAD_REQUEST", message: "The message you're replying to is gone", clientId });
+            return;
+          }
+        }
+        // The app resends when it never heard back, so check whether this one already arrived
+        const sentKey = clientId ? `chat:sent:${user.id}:${clientId}` : null;
+        const alreadySentId = sentKey ? await redis.get(sentKey) : null;
+        if (alreadySentId) {
+          const sent = await prisma.message.findUnique({ where: { id: alreadySentId }, include: messageInclude });
+          if (sent) {
+            socket.emit("channel:message:new", { ...toChatMessage(sent), clientId });
             return;
           }
         }
@@ -332,31 +373,12 @@ export function createChatServer(
             content: trimmed,
             ...(replyToId ? { replyToId } : {}),
           },
-          include: {
-            user: { select: { id: true, name: true, avatarUrl: true } },
-            replyTo: { select: { id: true, content: true, user: { select: { id: true, name: true } } } },
-          },
+          include: messageInclude,
         });
-        // Strip server-only fields before broadcast
-        io.to(`channel:${channelId}`).emit("channel:message:new", {
-          id: message.id,
-          channelId: message.channelId,
-          userId: message.userId,
-          content: message.content,
-          pinned: message.pinned,
-          replyToId: message.replyToId,
-          createdAt: message.createdAt,
-          updatedAt: message.updatedAt,
-          user: {
-            id: message.user.id,
-            name: message.user.name,
-            avatarUrl: message.user.avatarUrl ?? null,
-          },
-          replyTo: message.replyTo ?? null,
-          reactions: [],
-        });
+        if (sentKey) await redis.set(sentKey, message.id, "EX", 600);
+        io.to(`channel:${channelId}`).emit("channel:message:new", { ...toChatMessage(message), clientId });
         if (onChannelMessageCreated) {
-          await onChannelMessageCreated({
+          void Promise.resolve(onChannelMessageCreated({
             messageId: message.id,
             channelId,
             groupId: channel.groupId,
@@ -364,13 +386,13 @@ export function createChatServer(
             name: user.name,
             username: user.username ?? null,
             content: message.content,
-          });
+          })).catch((err) => logger.error(err, "Notifying about a channel message failed"));
         }
       } catch (err) {
         logger.error(err, "channel:message:send error");
-        socket.emit("error", { code: "INTERNAL", message: "Failed to persist channel message" });
+        socket.emit("error", { code: "INTERNAL", message: "Failed to persist channel message", clientId });
       }
-    });
+    };
 
     // -- channel:typing:start -------------------------------------------
     socket.on("channel:typing:start", (data: unknown) => {

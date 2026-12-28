@@ -1,104 +1,17 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Socket } from 'socket.io-client'
-import { io } from 'socket.io-client'
 import { useQueryClient } from '@tanstack/react-query'
 import type { InfiniteData } from '@tanstack/react-query'
-import { resolveApiBaseUrl } from '../lib/api'
+import { addReaction, removeReaction, type ChatEntry, type MessagePatch } from '../lib/chatMessages'
 import { acquireSocket, releaseSocket } from '../lib/socket'
-import type { ChannelMessagesPage } from './useMessages'
-import { useToast } from './useToast'
-
-export interface ChatMessage {
-  id: string
-  userId: string
-  content: string
-  pinned: boolean
-  createdAt: string
-  updatedAt?: string
-  deleted?: boolean
-  replyToId?: string | null
-  replyTo?: { id: string; content: string; user: { id: string; name: string } } | null
-  reactions?: Array<{ userId: string; emoji: string }>
-  user: { name: string; avatarUrl?: string }
-}
-
-// ---------------------------------------------------------------------------
-// Event-chat hook (unchanged API, still creates its own socket)
-// ---------------------------------------------------------------------------
-
-export function useChat(eventId: string) {
-  const socketRef = useRef<Socket | null>(null)
-  const [messages, setMessages] = useState<ChatMessage[]>([])
-  const [typingUsers, setTypingUsers] = useState<string[]>([])
-  const [connected, setConnected] = useState(false)
-  const toast = useToast()
-
-  useEffect(() => {
-    const _explicit = import.meta.env.VITE_API_BASE_URL
-    const socketUrl =
-      (_explicit && _explicit.startsWith('http') ? _explicit : null) ??
-      import.meta.env.VITE_SOCKET_URL ??
-      (typeof window !== 'undefined' ? resolveApiBaseUrl() : '')
-    const socket = io(socketUrl, {
-      withCredentials: true,
-      transports: ['websocket'],
-    })
-    socketRef.current = socket
-
-    socket.on('connect', () => {
-      setConnected(true)
-      socket.emit('join:event', { eventId })
-    })
-    socket.on('disconnect', () => setConnected(false))
-    socket.on('error', () => {
-      toast.error('Chat error. Please refresh if the problem persists.')
-    })
-    socket.on('message:new', (msg: ChatMessage) =>
-      setMessages((prev) => [...prev, msg]),
-    )
-    socket.on('typing:start', ({ name }: { userId: string; name: string }) => {
-      setTypingUsers((prev) => (prev.includes(name) ? prev : [...prev, name]))
-      setTimeout(() => setTypingUsers((prev) => prev.filter((n) => n !== name)), 3000)
-    })
-    socket.on('message:pinned', ({ messageId }: { messageId: string }) => {
-      setMessages((prev) =>
-        prev.map((m) => (m.id === messageId ? { ...m, pinned: true } : m)),
-      )
-    })
-
-    return () => {
-      socket.disconnect()
-    }
-  }, [eventId]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const sendMessage = (content: string) => {
-    if (!socketRef.current?.connected) {
-      toast.error('Not connected. Please wait and try again.')
-      return
-    }
-    socketRef.current.emit('message:send', { eventId, content })
-  }
-
-  const sendTyping = () => {
-    socketRef.current?.emit('typing:start', { eventId })
-  }
-
-  return { messages, setMessages, typingUsers, connected, sendMessage, sendTyping }
-}
-
-// ---------------------------------------------------------------------------
-// Channel-chat hook — uses shared socket singleton
-// ---------------------------------------------------------------------------
+import { randomUUID } from '../lib/uuid'
+import type { ChannelMessage, ChannelMessagesPage } from './useMessages'
 
 export interface SocketError {
   code: string
   message: string
   retryAfterSeconds?: number
-}
-
-export interface PendingMessage extends ChatMessage {
-  pending: true
-  failed?: boolean
+  clientId?: string
 }
 
 interface CurrentUser {
@@ -107,275 +20,250 @@ interface CurrentUser {
   avatarUrl?: string | null
 }
 
-const OPTIMISTIC_TIMEOUT_MS = 5000
+type Outgoing = { clientId: string; content: string; replyToId: string | null }
+type InChannel<T> = T & { channelId: string }
 
+const SEND_TIMEOUT_MS = 8_000
+const CONNECT_TIMEOUT_MS = 10_000
+const TYPING_VISIBLE_MS = 3_000
+const TYPING_IDLE_MS = 2_000
+
+/**
+ * One channel's live messages. Anything sent while offline waits in line and goes
+ * out, in order, once the channel is joined again.
+ */
 export function useChannelChat(groupId: string, channelId: string, currentUser?: CurrentUser) {
-  const socketRef = useRef<Socket | null>(null)
-  const [messages, setMessages] = useState<(ChatMessage | PendingMessage)[]>([])
-  const [typingUsers, setTypingUsers] = useState<string[]>([])
+  const qc = useQueryClient()
+  const [messages, setMessages] = useState<ChatEntry[]>([])
+  const [typing, setTyping] = useState<Array<{ userId: string; name: string }>>([])
   const [connected, setConnected] = useState(false)
   const [connectionFailed, setConnectionFailed] = useState(false)
   const [lastError, setLastError] = useState<SocketError | null>(null)
-  const [reconnected, setReconnected] = useState(false)
-  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const connectionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const pendingTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
-  const everConnectedRef = useRef(false)
-  const qc = useQueryClient()
+  const [removed, setRemoved] = useState(false)
 
-  const confirmPending = useCallback((confirmedUserId: string) => {
-    setMessages((prev) => {
-      const idx = prev.findIndex(
-        (m) => 'pending' in m && m.pending && m.userId === confirmedUserId,
-      )
-      if (idx === -1) return prev
-      const tempId = prev[idx].id
-      const timer = pendingTimers.current.get(tempId)
-      if (timer) {
-        clearTimeout(timer)
-        pendingTimers.current.delete(tempId)
-      }
-      return prev.filter((_, i) => i !== idx)
-    })
+  const socketRef = useRef<Socket | null>(null)
+  const joinedRef = useRef(false)
+  const outbox = useRef<Outgoing[]>([])
+  /** Sent, but the server hasn't answered yet */
+  const inFlight = useRef(new Map<string, { item: Outgoing; timer: ReturnType<typeof setTimeout> }>())
+  /** Set while the server has asked us to slow down */
+  const cooldown = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const typingIdle = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const userRef = useRef(currentUser)
+  useEffect(() => { userRef.current = currentUser }, [currentUser])
+
+  const setFailed = useCallback((clientId: string, failed: boolean) => {
+    setMessages((prev) => prev.map((m) => (m.pending && m.clientId === clientId ? { ...m, failed } : m)))
   }, [])
 
+  const settle = useCallback((clientId: string) => {
+    const sent = inFlight.current.get(clientId)
+    if (sent) clearTimeout(sent.timer)
+    inFlight.current.delete(clientId)
+    return sent?.item
+  }, [])
+
+  const flush = useCallback(() => {
+    if (!joinedRef.current || cooldown.current) return
+    for (const item of outbox.current.splice(0)) {
+      socketRef.current?.emit('channel:message:send', { channelId, ...item })
+      const timer = setTimeout(() => {
+        inFlight.current.delete(item.clientId)
+        setFailed(item.clientId, true)
+      }, SEND_TIMEOUT_MS)
+      inFlight.current.set(item.clientId, { item, timer })
+    }
+  }, [channelId, setFailed])
+
   useEffect(() => {
-    everConnectedRef.current = false
     const socket = acquireSocket()
     socketRef.current = socket
+    const sent = inFlight.current
+    const typingTimers = new Map<string, ReturnType<typeof setTimeout>>()
+    let joinedBefore = false
 
-    const onConnect = () => {
-      setConnected(true)
-      setConnectionFailed(false)
-      if (connectionTimeoutRef.current) {
-        clearTimeout(connectionTimeoutRef.current)
-        connectionTimeoutRef.current = null
-      }
-      socket.emit('join:channel', { channelId, groupId })
-      if (everConnectedRef.current) {
-        setReconnected(true)
-      }
-      everConnectedRef.current = true
+    setMessages([])
+    setTyping([])
+    setRemoved(false)
+    setConnected(false)
+    setConnectionFailed(false)
+    outbox.current = []
+    joinedRef.current = false
+
+    const giveUp = setTimeout(() => { if (!joinedRef.current) setConnectionFailed(true) }, CONNECT_TIMEOUT_MS)
+
+    const here = <T,>(handler: (event: T) => void) => (event: InChannel<T>) => {
+      if (event.channelId === channelId) handler(event)
     }
 
-    const onDisconnect = () => setConnected(false)
-
-    const onMessage = (msg: ChatMessage & { channelId?: string }) => {
-      if (msg.channelId && msg.channelId !== channelId) return
-      if (currentUser && msg.userId === currentUser.id) {
-        confirmPending(currentUser.id)
-      }
-      setMessages((prev) => [...prev, msg])
-    }
-
-    const patchRestCache = (updater: (m: ChannelMessagesPage['messages'][number]) => ChannelMessagesPage['messages'][number]) => {
-      qc.setQueryData<InfiniteData<ChannelMessagesPage>>(
-        ['messages', 'channel', channelId],
-        (old) => {
-          if (!old) return old
-          return {
-            ...old,
-            pages: old.pages.map((page) => ({
-              ...page,
-              messages: page.messages.map(updater),
-            })),
-          }
-        },
-      )
-    }
-
-    const onMessageDeleted = ({ messageId, channelId: evtChannelId }: { messageId: string; channelId: string }) => {
-      if (evtChannelId !== channelId) return
-      setMessages((prev) => prev.map((m) => m.id === messageId ? { ...m, deleted: true, reactions: [] } : m))
-      patchRestCache((m) => m.id === messageId ? { ...m, deleted: true, reactions: [] } : m)
-    }
-
-    const onMessageEdited = ({ messageId, channelId: evtCh, content, updatedAt }: { messageId: string; channelId: string; content: string; updatedAt: string }) => {
-      if (evtCh !== channelId) return
-      setMessages((prev) => prev.map((m) => m.id === messageId ? { ...m, content, updatedAt } : m))
-      patchRestCache((m) => m.id === messageId ? { ...m, content, updatedAt } : m)
-    }
-
-    const onMessagePinned = ({ messageId, channelId: evtCh, pinned }: { messageId: string; channelId: string; pinned: boolean }) => {
-      if (evtCh !== channelId) return
-      setMessages((prev) => prev.map((m) => m.id === messageId ? { ...m, pinned } : m))
-      patchRestCache((m) => m.id === messageId ? { ...m, pinned } : m)
-    }
-
-    const onMessageReact = ({ messageId, channelId: evtCh, userId, emoji }: { messageId: string; channelId: string; userId: string; emoji: string }) => {
-      if (evtCh !== channelId) return
-      setMessages((prev) => prev.map((m) => {
-        if (m.id !== messageId) return m
-        const reactions = m.reactions ?? []
-        if (reactions.some((r) => r.userId === userId && r.emoji === emoji)) return m
-        return { ...m, reactions: [...reactions, { userId, emoji }] }
-      }))
-      patchRestCache((m) => {
-        if (m.id !== messageId) return m
-        const reactions = m.reactions ?? []
-        if (reactions.some((r) => r.userId === userId && r.emoji === emoji)) return m
-        return { ...m, reactions: [...reactions, { userId, emoji }] }
+    const patch = (messageId: string, change: MessagePatch) => {
+      setMessages((prev) => prev.map((m) => (m.id === messageId ? change(m) : m)))
+      qc.setQueryData<InfiniteData<ChannelMessagesPage>>(['messages', 'channel', channelId], (old) => old && {
+        ...old,
+        pages: old.pages.map((page) => ({
+          ...page,
+          messages: page.messages.map((m) => (m.id === messageId ? (change(m as ChatEntry) as ChannelMessage) : m)),
+        })),
       })
     }
 
-    const onMessageUnreact = ({ messageId, channelId: evtCh, userId, emoji }: { messageId: string; channelId: string; userId: string; emoji: string }) => {
-      if (evtCh !== channelId) return
-      setMessages((prev) => prev.map((m) => {
-        if (m.id !== messageId) return m
-        return { ...m, reactions: (m.reactions ?? []).filter((r) => !(r.userId === userId && r.emoji === emoji)) }
-      }))
-      patchRestCache((m) => {
-        if (m.id !== messageId) return m
-        return { ...m, reactions: (m.reactions ?? []).filter((r) => !(r.userId === userId && r.emoji === emoji)) }
-      })
+    const stoppedTyping = (userId: string) => {
+      clearTimeout(typingTimers.get(userId))
+      typingTimers.delete(userId)
+      setTyping((prev) => prev.filter((t) => t.userId !== userId))
     }
 
-    const onTypingStart = ({ name, channelId: evtCh }: { userId: string; name: string; channelId: string }) => {
-      if (evtCh !== channelId) return
-      setTypingUsers((prev) => (prev.includes(name) ? prev : [...prev, name]))
-      setTimeout(() => setTypingUsers((prev) => prev.filter((n) => n !== name)), 3000)
-    }
+    const reportViewing = () =>
+      socket.emit('channel:viewing', { channelId, visible: document.visibilityState === 'visible' })
 
-    const onTypingStop = ({ userId, channelId: evtCh }: { userId: string; channelId: string }) => {
-      if (evtCh !== channelId) return
-      setTypingUsers((prev) => prev.filter((n) => n !== userId))
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const on: Record<string, (event: any) => void> = {
+      connect: () => socket.emit('join:channel', { channelId, groupId }),
+      disconnect: () => {
+        joinedRef.current = false
+        setConnected(false)
+        // No answer is coming for these. Sending one twice is fine: the server knows its clientId.
+        outbox.current = [...[...sent.keys()].flatMap((id) => settle(id) ?? []), ...outbox.current]
+      },
+      'joined:channel': here(() => {
+        joinedRef.current = true
+        setConnected(true)
+        setConnectionFailed(false)
+        // Pick up whatever was said while we were away
+        if (joinedBefore) void qc.invalidateQueries({ queryKey: ['messages', 'channel', channelId] })
+        joinedBefore = true
+        reportViewing()
+        flush()
+      }),
+      'channel:message:new': here((msg: ChatEntry) => {
+        if (msg.clientId) settle(msg.clientId)
+        stoppedTyping(msg.userId)
+        setMessages((prev) => [...prev.filter((m) => !(m.pending && msg.clientId && m.clientId === msg.clientId)), msg])
+      }),
+      'channel:message:deleted': here(({ messageId }: { messageId: string }) =>
+        patch(messageId, (m) => ({ ...m, deleted: true, reactions: [] }))),
+      'channel:message:edited': here((e: { messageId: string; content: string; updatedAt: string }) =>
+        patch(e.messageId, (m) => ({ ...m, content: e.content, updatedAt: e.updatedAt }))),
+      'channel:message:pinned': here((e: { messageId: string; pinned: boolean }) =>
+        patch(e.messageId, (m) => ({ ...m, pinned: e.pinned }))),
+      'channel:message:react': here((e: { messageId: string; userId: string; emoji: string }) =>
+        patch(e.messageId, addReaction(e.userId, e.emoji))),
+      'channel:message:unreact': here((e: { messageId: string; userId: string; emoji: string }) =>
+        patch(e.messageId, removeReaction(e.userId, e.emoji))),
+      'channel:typing:start': here(({ userId, name }: { userId: string; name: string }) => {
+        setTyping((prev) => (prev.some((t) => t.userId === userId) ? prev : [...prev, { userId, name }]))
+        clearTimeout(typingTimers.get(userId))
+        typingTimers.set(userId, setTimeout(() => stoppedTyping(userId), TYPING_VISIBLE_MS))
+      }),
+      'channel:typing:stop': here(({ userId }: { userId: string }) => stoppedTyping(userId)),
+      'channel:removed': here(() => {
+        joinedRef.current = false
+        setConnected(false)
+        setRemoved(true)
+      }),
+      error: (err: SocketError) => {
+        const item = err.clientId && settle(err.clientId)
+        if (item && err.code === 'RATE_LIMITED') {
+          // Typing fast isn't an error: send the rest as soon as the server allows
+          outbox.current.push(item)
+          cooldown.current ??= setTimeout(() => {
+            cooldown.current = null
+            flush()
+          }, (err.retryAfterSeconds ?? 5) * 1000 + 250)
+          return
+        }
+        setLastError(err)
+        if (err.clientId) setFailed(err.clientId, true)
+      },
     }
-
-    const onError = (err: SocketError) => {
-      setLastError(err)
-      setMessages((prev) => {
-        const idx = prev.findIndex((m) => 'pending' in m && m.pending && !('failed' in m && m.failed))
-        if (idx === -1) return prev
-        const updated = [...prev] as PendingMessage[]
-        updated[idx] = { ...updated[idx], failed: true } as PendingMessage
-        return updated
-      })
-    }
-
-    if (socket.connected) {
-      onConnect()
-    } else {
-      connectionTimeoutRef.current = setTimeout(() => {
-        if (!everConnectedRef.current) setConnectionFailed(true)
-      }, 10000)
-    }
-
-    socket.on('connect', onConnect)
-    socket.on('disconnect', onDisconnect)
-    socket.on('channel:message:new', onMessage)
-    socket.on('channel:message:deleted', onMessageDeleted)
-    socket.on('channel:message:edited', onMessageEdited)
-    socket.on('channel:message:pinned', onMessagePinned)
-    socket.on('channel:message:react', onMessageReact)
-    socket.on('channel:message:unreact', onMessageUnreact)
-    socket.on('channel:typing:start', onTypingStart)
-    socket.on('channel:typing:stop', onTypingStop)
-    socket.on('error', onError)
+    for (const [event, handler] of Object.entries(on)) socket.on(event, handler)
+    document.addEventListener('visibilitychange', reportViewing)
+    if (socket.connected) socket.emit('join:channel', { channelId, groupId })
 
     return () => {
-      socket.off('connect', onConnect)
-      socket.off('disconnect', onDisconnect)
-      socket.off('channel:message:new', onMessage)
-      socket.off('channel:message:deleted', onMessageDeleted)
-      socket.off('channel:message:edited', onMessageEdited)
-      socket.off('channel:message:pinned', onMessagePinned)
-      socket.off('channel:message:react', onMessageReact)
-      socket.off('channel:message:unreact', onMessageUnreact)
-      socket.off('channel:typing:start', onTypingStart)
-      socket.off('channel:typing:stop', onTypingStop)
-      socket.off('error', onError)
-      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current)
-      if (connectionTimeoutRef.current) clearTimeout(connectionTimeoutRef.current)
-      pendingTimers.current.forEach((t) => clearTimeout(t))
-      pendingTimers.current.clear()
+      clearTimeout(giveUp)
+      for (const [event, handler] of Object.entries(on)) socket.off(event, handler)
+      document.removeEventListener('visibilitychange', reportViewing)
+      typingTimers.forEach((t) => clearTimeout(t))
+      sent.forEach(({ timer }) => clearTimeout(timer))
+      sent.clear()
+      if (cooldown.current) clearTimeout(cooldown.current)
+      cooldown.current = null
+      if (typingIdle.current) clearTimeout(typingIdle.current)
       socket.emit('leave:channel', channelId)
       releaseSocket()
     }
-  }, [groupId, channelId, currentUser, confirmPending, qc])
+  }, [groupId, channelId, qc, flush, settle, setFailed])
 
-  const sendMessage = useCallback((
-    content: string,
-    replyToId?: string | null,
-    replyToPreview?: { id: string; content: string; user: { id: string; name: string } } | null,
-  ) => {
+  const enqueue = useCallback((item: Outgoing) => {
+    outbox.current.push(item)
+    flush()
+  }, [flush])
+
+  const sendMessage = useCallback((content: string, replyTo?: ChannelMessage['replyTo']) => {
+    const user = userRef.current
+    if (!user) return
     setLastError(null)
-    if (currentUser) {
-      const tempId = `optimistic-${Date.now()}-${Math.random()}`
-      const optimistic: PendingMessage = {
-        id: tempId,
-        userId: currentUser.id,
-        content,
-        pinned: false,
-        createdAt: new Date().toISOString(),
-        user: { name: currentUser.name, avatarUrl: currentUser.avatarUrl ?? undefined },
-        replyToId: replyToId ?? null,
-        replyTo: replyToPreview ?? null,
-        pending: true,
-      }
-      setMessages((prev) => [...prev, optimistic])
-      const timer = setTimeout(() => {
-        setMessages((prev) =>
-          prev.map((m) => (m.id === tempId ? { ...m, failed: true } as PendingMessage : m)),
-        )
-        pendingTimers.current.delete(tempId)
-      }, OPTIMISTIC_TIMEOUT_MS)
-      pendingTimers.current.set(tempId, timer)
-    }
-    socketRef.current?.emit('channel:message:send', { channelId, content, replyToId: replyToId ?? null })
-  }, [channelId, currentUser])
+    const clientId = randomUUID()
+    setMessages((prev) => [...prev, {
+      id: `pending-${clientId}`,
+      clientId,
+      userId: user.id,
+      content,
+      pinned: false,
+      createdAt: new Date().toISOString(),
+      user: { name: user.name, avatarUrl: user.avatarUrl },
+      replyToId: replyTo?.id ?? null,
+      replyTo: replyTo ?? null,
+      pending: true,
+    }])
+    enqueue({ clientId, content, replyToId: replyTo?.id ?? null })
+  }, [enqueue])
+
+  const retryMessage = useCallback((message: ChatEntry) => {
+    if (!message.clientId) return
+    setFailed(message.clientId, false)
+    enqueue({ clientId: message.clientId, content: message.content, replyToId: message.replyToId ?? null })
+  }, [enqueue, setFailed])
+
+  const discardMessage = useCallback((message: ChatEntry) => {
+    setMessages((prev) => prev.filter((m) => m.id !== message.id))
+  }, [])
 
   const stopTyping = useCallback(() => {
-    if (typingTimeoutRef.current) {
-      clearTimeout(typingTimeoutRef.current)
-      typingTimeoutRef.current = null
-    }
+    if (!typingIdle.current) return
+    clearTimeout(typingIdle.current)
+    typingIdle.current = null
     socketRef.current?.emit('channel:typing:stop', channelId)
   }, [channelId])
 
   const sendTyping = useCallback(() => {
+    if (!joinedRef.current) return
     socketRef.current?.emit('channel:typing:start', channelId)
-    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current)
-    typingTimeoutRef.current = setTimeout(stopTyping, 2000)
+    if (typingIdle.current) clearTimeout(typingIdle.current)
+    typingIdle.current = setTimeout(stopTyping, TYPING_IDLE_MS)
   }, [channelId, stopTyping])
-
-  const clearError = useCallback(() => setLastError(null), [])
-  const clearReconnected = useCallback(() => setReconnected(false), [])
 
   const reconnect = useCallback(() => {
     setConnectionFailed(false)
     const socket = socketRef.current
-    if (!socket) return
-    connectionTimeoutRef.current = setTimeout(() => {
-      if (!everConnectedRef.current) setConnectionFailed(true)
-    }, 10000)
-    socket.connect()
-  }, [])
-
-  const retryMessage = useCallback((tempId: string) => {
-    setMessages((prev) => {
-      const msg = prev.find((m) => m.id === tempId)
-      if (!msg) return prev
-      socketRef.current?.emit('channel:message:send', { channelId, content: msg.content, replyToId: msg.replyToId ?? null })
-      return prev.map((m) =>
-        m.id === tempId ? { ...m, failed: false, pending: true } as PendingMessage : m,
-      )
-    })
-  }, [channelId])
+    if (socket?.connected) socket.emit('join:channel', { channelId, groupId })
+    else socket?.connect()
+    setTimeout(() => { if (!joinedRef.current) setConnectionFailed(true) }, CONNECT_TIMEOUT_MS)
+  }, [channelId, groupId])
 
   return {
     messages,
-    setMessages,
-    typingUsers,
+    typingUsers: typing,
     connected,
     connectionFailed,
-    reconnect,
-    reconnected,
-    clearReconnected,
+    removed,
     lastError,
-    clearError,
+    reconnect,
     sendMessage,
+    retryMessage,
+    discardMessage,
     sendTyping,
     stopTyping,
-    retryMessage,
   }
 }

@@ -30,7 +30,6 @@ export function useChannelMessages(groupId: string, channelId: string) {
       ),
     getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.messages[0]?.id : undefined),
     initialPageParam: undefined as string | undefined,
-    maxPages: 10,
     enabled: !!groupId && !!channelId,
   })
 }
