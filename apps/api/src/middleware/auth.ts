@@ -14,6 +14,7 @@ export type CurrentUser = {
 type JwtPayload = {
   sub?: string;
   email?: string;
+  ver?: number;
   isDemo?: boolean;
   demoSessionId?: string;
 };
@@ -32,15 +33,20 @@ export async function requireAuth(
 
   const user = await prisma.user.findUnique({
     where: { id: payload.sub },
-    select: { id: true, email: true, name: true, username: true },
+    select: { id: true, email: true, name: true, username: true, tokenVersion: true },
   });
 
   if (!user) {
     throw new AppError(401, "User not found for token", "UNAUTHORIZED");
   }
 
+  const { tokenVersion, ...profile } = user;
+  if ((payload.ver ?? 0) !== tokenVersion) {
+    throw new AppError(401, "Session ended", "SESSION_REVOKED");
+  }
+
   const currentUser: CurrentUser = {
-    ...user,
+    ...profile,
     isDemo: payload.isDemo === true,
     demoSessionId: payload.demoSessionId,
   };

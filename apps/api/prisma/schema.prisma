@@ -18,6 +18,7 @@ model User {
   username                   String?                     @unique
   usernameChangedAt          DateTime?
   passwordHash               String?
+  tokenVersion               Int                         @default(0) // raised to sign out every session
   emailVerified              Boolean                     @default(false)
   emailVerificationToken     String?                     @unique
   avatarUrl                  String?

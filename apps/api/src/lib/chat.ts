@@ -1,4 +1,4 @@
-import { createHmac } from "crypto";
+import { createHash, createHmac, timingSafeEqual } from "crypto";
 import type { Server as HTTPServer } from "http";
 import { Server as SocketIOServer, Socket } from "socket.io";
 import type { PrismaClient } from "../generated/prisma/index.js";
@@ -19,7 +19,9 @@ function verifyHS256JWT(token: string, secret: string): Record<string, unknown> 
   const expected = createHmac("sha256", secret)
     .update(`${header}.${payload}`)
     .digest("base64url");
-  if (expected !== signature) throw new Error("Invalid signature");
+  const given = Buffer.from(signature);
+  const wanted = Buffer.from(expected);
+  if (given.length !== wanted.length || !timingSafeEqual(given, wanted)) throw new Error("Invalid signature");
   const decoded = JSON.parse(Buffer.from(payload, "base64url").toString("utf-8")) as Record<string, unknown>;
   const nowSeconds = Math.floor(Date.now() / 1000);
 
@@ -66,6 +68,7 @@ interface AuthedSocket extends Socket {
   data: {
     userId: string;
     user: SocketUser;
+    sessionRoom: string;
   };
 }
 
@@ -100,6 +103,36 @@ async function consumeChatQuota(
     }
   }
   return { limited: false, retryAfterSeconds: 0 };
+}
+
+// ---------------------------------------------------------------------------
+// Rooms used to reach a person's open connections
+// ---------------------------------------------------------------------------
+
+const userRoom = (userId: string) => `user:${userId}`;
+const sessionRoom = (token: string) =>
+  `session:${createHash("sha256").update(token).digest("hex")}`;
+
+/** Stops a user's open connections from receiving these channels. */
+export function removeUserFromChannels(
+  io: SocketIOServer | undefined,
+  userId: string,
+  channelIds: string[]
+) {
+  if (!io || channelIds.length === 0) return;
+  const target = io.in(userRoom(userId));
+  target.socketsLeave(channelIds.map((id) => `channel:${id}`));
+  for (const channelId of channelIds) target.emit("channel:removed", { channelId });
+}
+
+/** Closes every open connection a user has. */
+export function disconnectUser(io: SocketIOServer | undefined, userId: string) {
+  io?.in(userRoom(userId)).disconnectSockets(true);
+}
+
+/** Closes the connections opened with one access token. */
+export function disconnectSession(io: SocketIOServer | undefined, token: string) {
+  io?.in(sessionRoom(token)).disconnectSockets(true);
 }
 
 // ---------------------------------------------------------------------------
@@ -149,12 +182,16 @@ export function createChatServer(
 
       const user = await prisma.user.findUnique({
         where: { id: userId },
-        select: { id: true, name: true, email: true, username: true },
+        select: { id: true, name: true, email: true, username: true, tokenVersion: true },
       });
       if (!user) return next(new Error("User not found"));
+      if (((payload.ver as number | undefined) ?? 0) !== user.tokenVersion) {
+        return next(new Error("Session ended"));
+      }
 
       socket.data.userId = userId;
-      socket.data.user = user;
+      socket.data.user = { id: user.id, name: user.name, email: user.email, username: user.username };
+      socket.data.sessionRoom = sessionRoom(token);
       next();
     } catch {
       next(new Error("Authentication failed"));
@@ -166,6 +203,7 @@ export function createChatServer(
     const socket = rawSocket as AuthedSocket;
     const { user } = socket.data;
     logger.info({ userId: user.id, socketId: socket.id }, "Socket connected");
+    void socket.join([userRoom(user.id), socket.data.sessionRoom]);
 
     // -- join:channel ---------------------------------------------------
     socket.on("join:channel", async (data: unknown) => {

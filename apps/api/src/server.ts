@@ -106,7 +106,7 @@ import {
   checkStorage,
   HealthStatus,
 } from "./lib/health.js";
-import { createChatServer } from "./lib/chat.js";
+import { createChatServer, disconnectSession, disconnectUser, removeUserFromChannels } from "./lib/chat.js";
 import { registerPollRoutes } from "./routes/polls.js";
 import type { Server as SocketIOServer } from "socket.io";
 
@@ -1640,29 +1640,54 @@ function clearAuthCookie(reply: FastifyReply) {
 
 const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
 
-async function issueRefreshToken(reply: FastifyReply, userId: string, email: string): Promise<void> {
+// An old refresh token keeps working this long after it's swapped, so requests
+// sent at the same moment (or a reply lost on a bad connection) don't log you out.
+const REFRESH_GRACE_SECONDS = 30;
+const REFRESH_COOKIE_PATH = "/auth";
+const LEGACY_REFRESH_COOKIE_PATH = "/auth/refresh";
+
+const refreshKey = (rawToken: string) =>
+  `refresh:${createHash("sha256").update(rawToken).digest("hex")}`;
+
+/** Signs the user in on this device: sets the access and refresh cookies. */
+async function startSession(reply: FastifyReply, userId: string): Promise<void> {
+  const user = await prisma.user.findUniqueOrThrow({
+    where: { id: userId },
+    select: { email: true, tokenVersion: true },
+  });
+  const token = await reply.jwtSign(
+    { sub: userId, email: user.email, ver: user.tokenVersion },
+    { expiresIn: jwtExpiresIn }
+  );
+  setAuthCookie(reply, token);
+
   const rawToken = randomBytes(32).toString("hex");
-  const hash = createHash("sha256").update(rawToken).digest("hex");
-  await redis.set(`refresh:${hash}`, JSON.stringify({ userId, email }), "EX", REFRESH_TOKEN_TTL_SECONDS);
+  await redis.set(
+    refreshKey(rawToken),
+    JSON.stringify({ userId, ver: user.tokenVersion }),
+    "EX",
+    REFRESH_TOKEN_TTL_SECONDS
+  );
+  // The cookie used to live on a narrower path, which would win over this one.
+  reply.clearCookie("refresh_token", { path: LEGACY_REFRESH_COOKIE_PATH });
   reply.setCookie("refresh_token", rawToken, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "strict",
-    path: "/auth/refresh",
+    path: REFRESH_COOKIE_PATH,
     maxAge: REFRESH_TOKEN_TTL_SECONDS,
   });
 }
 
-async function revokeRefreshToken(request: FastifyRequest): Promise<void> {
-  const rawToken = request.cookies["refresh_token"];
-  if (rawToken) {
-    const hash = createHash("sha256").update(rawToken).digest("hex");
-    await redis.del(`refresh:${hash}`);
-  }
+/** Ends every session a user has, on all devices. */
+async function endAllSessions(userId: string): Promise<void> {
+  await prisma.user.update({ where: { id: userId }, data: { tokenVersion: { increment: 1 } } });
+  disconnectUser(chatIo, userId);
 }
 
 function clearRefreshCookie(reply: FastifyReply) {
-  reply.clearCookie("refresh_token", { path: "/auth/refresh" });
+  reply.clearCookie("refresh_token", { path: REFRESH_COOKIE_PATH });
+  reply.clearCookie("refresh_token", { path: LEGACY_REFRESH_COOKIE_PATH });
 }
 
 await app.register(rateLimit, {
@@ -1914,8 +1939,7 @@ app.post("/auth/dev-token", { config: { rateLimit: { max: effectiveDevTokenRateL
     });
   }
 
-  const token = await reply.jwtSign({ sub: user.id, email: user.email }, { expiresIn: jwtExpiresIn });
-  setAuthCookie(reply, token);
+  await startSession(reply, user.id);
   return reply.send({ user: { ...user, isAdmin: ADMIN_EMAILS.includes(user.email.toLowerCase()) } });
 });
 
@@ -1924,7 +1948,10 @@ app.post("/auth/dev-token", { config: { rateLimit: { max: effectiveDevTokenRateL
 // ============================================================================
 
 app.post("/auth/logout", async (request, reply) => {
-  await revokeRefreshToken(request);
+  const refreshToken = request.cookies["refresh_token"];
+  if (refreshToken) await redis.del(refreshKey(refreshToken));
+  const accessToken = request.cookies["gem_token"];
+  if (accessToken) disconnectSession(chatIo, accessToken);
   clearAuthCookie(reply);
   clearRefreshCookie(reply);
   return reply.send({ ok: true });
@@ -1936,34 +1963,28 @@ app.post("/auth/refresh", { config: { rateLimit: { max: 30, timeWindow: "1 minut
     return reply.status(401).send({ error: "No refresh token", code: "NO_REFRESH_TOKEN" });
   }
 
-  const hash = createHash("sha256").update(rawToken).digest("hex");
-  const stored = await redis.get(`refresh:${hash}`);
+  // Failed attempts leave the cookies alone: a slower duplicate request must not
+  // wipe the new cookies that another one just received.
+  const key = refreshKey(rawToken);
+  const stored = await redis.get(key);
   if (!stored) {
-    // Token not found — either expired or already rotated (possible reuse attack).
-    clearRefreshCookie(reply);
     return reply.status(401).send({ error: "Refresh token expired or already used", code: "REFRESH_INVALID" });
   }
 
-  const { userId, email } = JSON.parse(stored) as { userId: string; email: string };
-
-  // Rotate: delete old token, issue new pair atomically.
-  const pipe = redis.pipeline();
-  pipe.del(`refresh:${hash}`);
-  const newRawToken = randomBytes(32).toString("hex");
-  const newHash = createHash("sha256").update(newRawToken).digest("hex");
-  pipe.set(`refresh:${newHash}`, JSON.stringify({ userId, email }), "EX", REFRESH_TOKEN_TTL_SECONDS);
-  await pipe.exec();
-
-  const newAccessToken = await reply.jwtSign({ sub: userId, email }, { expiresIn: jwtExpiresIn });
-  setAuthCookie(reply, newAccessToken);
-  reply.setCookie("refresh_token", newRawToken, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "strict",
-    path: "/auth/refresh",
-    maxAge: REFRESH_TOKEN_TTL_SECONDS,
+  const session = JSON.parse(stored) as { userId: string; ver?: number; rotated?: boolean };
+  const user = await prisma.user.findUnique({
+    where: { id: session.userId },
+    select: { tokenVersion: true },
   });
+  if (!user || user.tokenVersion !== (session.ver ?? 0)) {
+    await redis.del(key);
+    return reply.status(401).send({ error: "Session ended", code: "SESSION_REVOKED" });
+  }
 
+  if (!session.rotated) {
+    await redis.set(key, JSON.stringify({ ...session, rotated: true }), "EX", REFRESH_GRACE_SECONDS);
+  }
+  await startSession(reply, session.userId);
   return reply.send({ ok: true });
 });
 
@@ -2339,9 +2360,7 @@ app.post("/auth/verify-email", { config: { rateLimit: { max: 20, timeWindow: "1 
     sendTransactionalEmail({ to: user.email, subject: "Welcome to Gem!", ...welcome }).catch(() => {});
   }
 
-  const token = await reply.jwtSign({ sub: user.id, email: user.email }, { expiresIn: jwtExpiresIn });
-  setAuthCookie(reply, token);
-  await issueRefreshToken(reply, user.id, user.email);
+  await startSession(reply, user.id);
   return reply.send({ user: { ...user, isAdmin: ADMIN_EMAILS.includes(user.email.toLowerCase()) } });
 });
 
@@ -2379,9 +2398,7 @@ app.post("/auth/verify-email-link", { config: { rateLimit: { max: 10, timeWindow
   }
 
   const { emailVerified: _ev, ...safeUser } = user;
-  const token = await reply.jwtSign({ sub: safeUser.id, email: safeUser.email }, { expiresIn: jwtExpiresIn });
-  setAuthCookie(reply, token);
-  await issueRefreshToken(reply, safeUser.id, safeUser.email);
+  await startSession(reply, safeUser.id);
   return reply.send({ user: { ...safeUser, isAdmin: ADMIN_EMAILS.includes(safeUser.email.toLowerCase()) } });
 });
 
@@ -2500,9 +2517,7 @@ app.post("/auth/login", { config: { rateLimit: { max: 10, timeWindow: "1 minute"
   }
 
   const { passwordHash: _omit, emailVerified: _ev, ...safeUser } = user;
-  const token = await reply.jwtSign({ sub: safeUser.id, email: safeUser.email }, { expiresIn: jwtExpiresIn });
-  setAuthCookie(reply, token);
-  await issueRefreshToken(reply, safeUser.id, safeUser.email);
+  await startSession(reply, safeUser.id);
   return reply.send({ user: { ...safeUser, isAdmin: ADMIN_EMAILS.includes(safeUser.email.toLowerCase()) } });
 });
 
@@ -2582,9 +2597,7 @@ app.post("/auth/verify-login-link", { config: { rateLimit: { max: 10, timeWindow
   }
 
   const { emailVerified: _ev, ...safeUser } = user;
-  const token = await reply.jwtSign({ sub: safeUser.id, email: safeUser.email }, { expiresIn: jwtExpiresIn });
-  setAuthCookie(reply, token);
-  await issueRefreshToken(reply, safeUser.id, safeUser.email);
+  await startSession(reply, safeUser.id);
   return reply.send({ user: { ...safeUser, isAdmin: ADMIN_EMAILS.includes(safeUser.email.toLowerCase()) } });
 });
 
@@ -2630,9 +2643,7 @@ app.post("/auth/verify-login-code", { config: { rateLimit: { max: 10, timeWindow
   }
 
   const { emailVerified: _ev, ...safeUser } = user;
-  const token = await reply.jwtSign({ sub: safeUser.id, email: safeUser.email }, { expiresIn: jwtExpiresIn });
-  setAuthCookie(reply, token);
-  await issueRefreshToken(reply, safeUser.id, safeUser.email);
+  await startSession(reply, safeUser.id);
   return reply.send({ user: { ...safeUser, isAdmin: ADMIN_EMAILS.includes(safeUser.email.toLowerCase()) } });
 });
 
@@ -2745,6 +2756,7 @@ app.post("/auth/reset-password", { config: { rateLimit: { max: 10, timeWindow: "
     prisma.user.update({ where: { id: record.userId }, data: { passwordHash } }),
     prisma.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } }),
   ]);
+  await endAllSessions(record.userId);
 
   return reply.send({ message: "Password updated. You can now sign in." });
 });
@@ -2785,6 +2797,8 @@ app.post("/auth/change-password", { config: { rateLimit: { max: 5, timeWindow: "
 
   const newHash = await hashPassword(body.newPassword);
   await prisma.user.update({ where: { id: currentUser.id }, data: { passwordHash: newHash } });
+  await endAllSessions(currentUser.id);
+  await startSession(reply, currentUser.id);
 
   return reply.send({ message: "Password updated successfully." });
 });
@@ -2825,7 +2839,7 @@ app.post("/auth/change-email", { config: { rateLimit: { max: 5, timeWindow: "10 
     return reply.status(409).send({ error: "That email address is already in use.", code: "EMAIL_TAKEN" });
   }
 
-  const code = Math.floor(100000 + Math.random() * 900000).toString();
+  const code = generateOtpCode();
   const redisKey = `email-change:${currentUser.id}`;
   await redis.set(redisKey, JSON.stringify({ newEmail: body.newEmail, code }), "EX", 3600);
 
@@ -2906,7 +2920,7 @@ app.post("/auth/request-account-deletion", { config: { rateLimit: { max: 3, time
     return reply.status(401).send({ error: "Password is incorrect.", code: "WRONG_PASSWORD" });
   }
 
-  const code = Math.floor(100000 + Math.random() * 900000).toString();
+  const code = generateOtpCode();
   const redisKey = `account-deletion:${currentUser.id}`;
   await redis.set(redisKey, code, "EX", 900); // 15 minutes
 
@@ -2961,6 +2975,7 @@ app.delete("/users/me", { config: { rateLimit: { max: 5, timeWindow: "10 minutes
 
   // Cascade deletes handle all remaining related records via onDelete: Cascade.
   await prisma.user.delete({ where: { id: currentUser.id } });
+  disconnectUser(chatIo, currentUser.id);
 
   return reply.status(204).send();
 });
@@ -4885,6 +4900,32 @@ function buildUserCalendarFeedUrl(token: string) {
   return `${apiBase}/calendar/user-feed/${token}.ics`;
 }
 
+/** Takes a user's open connections out of invite-only channels they can no longer read. */
+async function dropLostChannelAccess(userId: string, groupId: string) {
+  const membership = await prisma.membership.findUnique({
+    where: { userId_groupId: { userId, groupId } },
+    select: { role: true },
+  });
+  if (membership && isAdminRole(membership.role)) return;
+  const lost = await prisma.channel.findMany({
+    where: { groupId, isInviteOnly: true, subscriptions: { none: { userId } } },
+    select: { id: true },
+  });
+  removeUserFromChannels(chatIo, userId, lost.map((c) => c.id));
+}
+
+/** Clears what a former member could still use: channel invites, feeds and live chat. */
+async function cleanUpFormerMember(userId: string, groupId: string) {
+  const channels = await prisma.channel.findMany({ where: { groupId }, select: { id: true } });
+  await prisma.$transaction([
+    prisma.channelSubscription.deleteMany({ where: { userId, channel: { groupId } } }),
+    prisma.eventInvite.deleteMany({ where: { userId, event: { groupId } } }),
+    prisma.userCalendarPreference.deleteMany({ where: { userId, groupId } }),
+  ]);
+  removeUserFromChannels(chatIo, userId, channels.map((c) => c.id));
+  await cache.del(`cache:groups:${userId}`, `cache:group:${groupId}`);
+}
+
 async function getOrCreateCalendarPref(userId: string, groupId: string) {
   const existing = await prisma.userCalendarPreference.findUnique({
     where: { userId_groupId: { userId, groupId } },
@@ -5216,11 +5257,7 @@ app.delete("/groups/:groupId/leave", async (request, reply) => {
     where: { userId_groupId: { userId: currentUser.id, groupId: params.groupId } },
   });
 
-  await prisma.userCalendarPreference.deleteMany({
-    where: { userId: currentUser.id, groupId: params.groupId },
-  });
-
-  await cache.del(`cache:groups:${currentUser.id}`);
+  await cleanUpFormerMember(currentUser.id, params.groupId);
   return reply.status(204).send();
 });
 
@@ -5298,9 +5335,7 @@ app.delete("/groups/:groupId/members/:userId", async (request, reply) => {
     where: { userId_groupId: { userId: params.userId, groupId: params.groupId } },
   });
 
-  await prisma.userCalendarPreference.deleteMany({
-    where: { userId: params.userId, groupId: params.groupId },
-  });
+  await cleanUpFormerMember(params.userId, params.groupId);
 
   await prisma.auditLog.create({
     data: {
@@ -5351,6 +5386,7 @@ app.patch("/groups/:groupId/members/:userId/role", async (request, reply) => {
       meta: { from: target.role, to: body.role },
     },
   });
+  await dropLostChannelAccess(params.userId, params.groupId);
 
   return reply.send({ membership: updated });
 });
@@ -6704,6 +6740,7 @@ app.delete("/groups/:groupId/channels/:channelId/subscribe", async (request, rep
   await prisma.channelSubscription.delete({
     where: { userId_channelId: { userId: currentUser.id, channelId: params.channelId } },
   });
+  await dropLostChannelAccess(currentUser.id, params.groupId);
 
   return reply.status(204).send();
 });
@@ -7088,6 +7125,7 @@ app.delete("/groups/:groupId/channels/:channelId/subscribers/:userId", async (re
   await prisma.channelSubscription.deleteMany({
     where: { channelId: params.channelId, userId: params.userId },
   });
+  await dropLostChannelAccess(params.userId, params.groupId);
 
   return reply.status(204).send();
 });
