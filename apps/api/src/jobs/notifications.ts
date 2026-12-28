@@ -3,7 +3,7 @@ import type { Server as SocketIOServer } from "socket.io";
 import type { PrismaClient } from "../generated/prisma/index.js";
 import { getUserIdsViewingChannel } from "../lib/chat.js";
 import { isMailConfigured, sendTransactionalEmail } from "../lib/mailer.js";
-import { groupSubscriptionsByUser, resolveRecipients, type PushTarget } from "../lib/notificationAudience.js";
+import { defaultsToOn, groupSubscriptionsByUser, resolveRecipients, type PushTarget } from "../lib/notificationAudience.js";
 import { buildNotificationEmail, isWebPushConfigured, sendPushNotification } from "../lib/notifications.js";
 
 export type NotificationFanoutJobData = {
@@ -153,10 +153,10 @@ export function createNotificationFanout({ prisma, log, io }: Deps) {
     const prefByKey = new Map(prefs.map((p) => [`${p.userId}:${p.channel}`, p]));
     const devicesByUser = groupSubscriptionsByUser(subscriptions);
 
-    // Everything is on unless turned off; reminders also have to match the person's chosen time
+    // Reminders also have to match the time the person chose
     const isOn = (userId: string, channel: string) => {
       const pref = prefByKey.get(`${userId}:${channel}`);
-      if (pref && !pref.enabled) return false;
+      if (!(pref ? pref.enabled : defaultsToOn(data.type, channel))) return false;
       if (data.type !== "event_start") return true;
       return (pref?.reminderOffsetMinutes ?? DEFAULT_REMINDER_MINUTES) === (data.reminderOffsetMinutes ?? DEFAULT_REMINDER_MINUTES);
     };
@@ -203,7 +203,8 @@ export function createNotificationFanout({ prisma, log, io }: Deps) {
 
       const devices = devicesByUser.get(user.id) ?? [];
       if (devices.length > 0 && isWebPushConfigured() && isOn(user.id, "push")) {
-        await pushToDevices(prisma, devices, payload);
+        const unread = await prisma.notificationEvent.count({ where: { recipientId: user.id, readAt: null } });
+        await pushToDevices(prisma, devices, { ...payload, unread });
       }
 
       if (isMailConfigured() && isOn(user.id, "email")) {

@@ -34,3 +34,8 @@ export function resolveRecipients(a: Audience): Set<string> {
     a.memberIds.filter((id) => !excluded.has(id) && (!wanted || wanted.has(id)) && (!allowed || allowed.has(id)))
   );
 }
+
+/** What applies until someone chooses. Must match defaultsToOn in the web app's notification settings. */
+export function defaultsToOn(type: string, channel: string): boolean {
+  return !(channel === "email" && (type === "chat_message" || type === "event_start"));
+}
