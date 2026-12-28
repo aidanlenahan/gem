@@ -6,7 +6,7 @@ import Dialog, { ConfirmDialog } from '../../components/Dialog'
 import { DotsIcon, LeaveIcon } from '../../components/icons'
 import {
   useApproveMember, useDenyMember, useGroupInviteCode, useGroupMembers, useLeaveGroup, useRegenerateInviteCode,
-  useRemoveMember, useUpdateMemberRole,
+  useMuteMember, useRemoveMember, useUnmuteMember, useUpdateMemberRole,
 } from '../../hooks/useGroups'
 import { useToast } from '../../hooks/useToast'
 import { apiFetch, getApiErrorMessage } from '../../lib/api'
@@ -14,6 +14,9 @@ import { copyText } from '../../lib/clipboard'
 import { useAuthStore } from '../../stores/authStore'
 
 type Member = NonNullable<ReturnType<typeof useGroupMembers>['data']>['members'][number]
+
+/** An admin has stopped this person from posting. Muting someone's notifications is a different, personal thing. */
+const isSilenced = (m: Member) => !!m.mutedUntil && new Date(m.mutedUntil) > new Date()
 
 const MENU_ITEM = 'w-full min-h-12 px-5 text-left text-base text-gray-200 hover:bg-gray-800'
 
@@ -58,6 +61,8 @@ export default function MembersTab({ groupId, isOwner, isAdmin }: { groupId: str
   const approveMember = useApproveMember(groupId)
   const denyMember = useDenyMember(groupId)
   const leaveGroup = useLeaveGroup(groupId)
+  const muteMember = useMuteMember(groupId)
+  const unmuteMember = useUnmuteMember(groupId)
 
   const qc = useQueryClient()
   const { data: mutedData } = useQuery({
@@ -327,10 +332,23 @@ export default function MembersTab({ groupId, isOwner, isAdmin }: { groupId: str
             <button type="button" className={MENU_ITEM} onClick={() => { toggleMute.mutate(menuFor.userId); setMenuFor(null) }}>
               {mutedSet.has(menuFor.userId) ? 'Unmute notifications' : 'Mute notifications'}
             </button>
-            {isOwner && menuFor.role !== 'owner' && (
+            {isAdmin && menuFor.role !== 'owner' && (
               <>
-                <button type="button" className={MENU_ITEM} onClick={() => { void handleRoleToggle(menuFor.userId, menuFor.role); setMenuFor(null) }}>
-                  {menuFor.role === 'admin' ? 'Demote to member' : 'Promote to admin'}
+                {isOwner && (
+                  <button type="button" className={MENU_ITEM} onClick={() => { void handleRoleToggle(menuFor.userId, menuFor.role); setMenuFor(null) }}>
+                    {menuFor.role === 'admin' ? 'Demote to member' : 'Promote to admin'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={MENU_ITEM}
+                  onClick={() => {
+                    if (isSilenced(menuFor)) unmuteMember.mutate(menuFor.userId)
+                    else muteMember.mutate({ userId: menuFor.userId })
+                    setMenuFor(null)
+                  }}
+                >
+                  {isSilenced(menuFor) ? 'Let them post again' : 'Stop them from posting'}
                 </button>
                 <button type="button" className={`${MENU_ITEM} text-red-400!`} onClick={() => { setRemoving(menuFor); setMenuFor(null) }}>
                   Remove from group

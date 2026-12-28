@@ -179,7 +179,7 @@ export default function UserProfilePage() {
                   : 'bg-gray-800 text-gray-400 hover:bg-gray-700 hover:text-gray-200'
               }`}
             >
-              {muteLoading ? '…' : isMuted ? 'Unblock' : 'Block'}
+              {muteLoading ? '…' : isMuted ? 'Unmute' : 'Mute'}
             </button>
           )}
         </div>

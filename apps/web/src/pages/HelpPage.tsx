@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import Dialog, { DialogButton } from '../components/Dialog'
 import { helpArticles } from '../lib/helpArticles'
 
 const faqs = [
@@ -88,48 +89,15 @@ function FaqAccordion() {
 }
 
 function ContactModal({ onClose }: { onClose: () => void }) {
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    document.addEventListener('keydown', handler)
-    return () => document.removeEventListener('keydown', handler)
-  }, [onClose])
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
-    >
-      <div className="relative w-full max-w-md bg-gray-900 border border-gray-800 rounded-2xl shadow-2xl p-8">
-        <button
-          onClick={onClose}
-          className="absolute top-4 right-4 p-1.5 text-gray-500 hover:text-gray-300 hover:bg-gray-800 rounded-lg transition-colors"
-          aria-label="Close"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
-
-        <div className="text-center">
-          <div className="w-12 h-12 rounded-full bg-indigo-900/60 border border-indigo-700 flex items-center justify-center mx-auto mb-4">
-            <svg xmlns="http://www.w3.org/2000/svg" className="w-6 h-6 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-            </svg>
-          </div>
-          <h2 className="text-xl font-semibold text-gray-100 mb-2">Get in touch</h2>
-          <p className="text-sm text-gray-400 mb-6">
-            Questions, feedback, or want a beta invite? Reach out directly.
-          </p>
-          <p className="text-sm text-gray-400 mb-3">Email us at</p>
-          <a
-            href="mailto:help@gem.alenahan.net"
-            className="text-lg font-semibold text-indigo-400 hover:text-indigo-300 transition-colors"
-          >
-            help@gem.alenahan.net
-          </a>
-        </div>
-      </div>
-    </div>
+    <Dialog label="Get in touch" onClose={onClose} className="text-center">
+      <h2 className="text-xl font-semibold text-gray-100">Get in touch</h2>
+      <p className="text-sm text-gray-400">Questions, feedback, or want a beta invite? Email us at</p>
+      <a href="mailto:help@gem.alenahan.net" className="inline-block py-2 text-lg font-semibold text-indigo-400 hover:text-indigo-300 transition-colors">
+        help@gem.alenahan.net
+      </a>
+      <DialogButton tone="quiet" onClick={onClose} className="w-full">Close</DialogButton>
+    </Dialog>
   )
 }
 
