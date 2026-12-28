@@ -23,5 +23,10 @@ export default defineConfig({
       name: 'mobile-chromium',
       use: { ...devices['Pixel 7'] },
     },
+    {
+      // The engine iPhones use
+      name: 'iphone',
+      use: { ...devices['iPhone 15'] },
+    },
   ],
 })

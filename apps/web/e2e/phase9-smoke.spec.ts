@@ -129,9 +129,9 @@ test('phase 7 PWA console smoke: auth, config, and subscribe flow works', async 
   await page.goto('/phase-7/debug')
   await expect(page.getByRole('heading', { name: 'Phase 7 PWA Console' })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Get Dev Token' }).click()
+  await page.getByRole('button', { name: 'Get Token' }).click()
   await expect(
-    page.getByText(/Authenticated as owner@friendgroup\.dev via .+\./)
+    page.getByText(/Authenticated as owner@gem\.dev via .+\./)
   ).toBeVisible()
 
   await page.getByRole('button', { name: 'Load /notifications/config' }).click()

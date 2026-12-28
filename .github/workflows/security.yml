@@ -30,6 +30,24 @@ jobs:
         run: npm run build:api && npm run build:web
 
   # -----------------------------------------------------------------------
+  # Browser tests with a canned API: desktop, Android and iPhone.
+  # -----------------------------------------------------------------------
+  browser:
+    name: Browser Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+        working-directory: apps/web
+      - run: npm run test:e2e
+        working-directory: apps/web
+
+  # -----------------------------------------------------------------------
   # Integration tests — a real API against throwaway Postgres + Redis.
   # Same steps as a local run; the tests refuse prod URLs and databases.
   # -----------------------------------------------------------------------

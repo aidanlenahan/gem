@@ -39,7 +39,7 @@ test('create an event', async ({ demoPage: page }) => {
 
 test('post a message in a channel', async ({ demoPage: page }) => {
   await openHikingClub(page)
-  await page.getByRole('button', { name: 'Channels' }).click()
+  await page.getByRole('button', { name: 'Chat', exact: true }).click()
   await page.getByRole('link', { name: /# general/ }).click()
   const box = page.getByPlaceholder('Message #general')
   await expect(box).toBeVisible()
