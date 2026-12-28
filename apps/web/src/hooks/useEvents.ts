@@ -52,6 +52,7 @@ export type MediaAssetExif = {
 export type MediaAssetItem = {
   id: string
   url: string
+  thumbUrl: string | null
   filename: string
   mimeType: string
   sizeBytes: number
@@ -89,7 +90,7 @@ type CreateEventInput = {
 }
 type UpdateEventInput = {
   title?: string
-  details?: string
+  details?: string | null
   dateTime?: string
   endsAt?: string | null
   location?: string | null

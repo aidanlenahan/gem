@@ -1,4 +1,6 @@
-import { useState, useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { ReactNode, TouchEvent } from 'react'
+import { PlusIcon } from './icons'
 
 export interface LightboxMedia {
   id: string
@@ -9,7 +11,7 @@ export interface LightboxMedia {
   width: number | null
   height: number | null
   exifData: Record<string, unknown> | null
-  caption: string | null
+  caption?: string | null
   createdAt: string
   uploader: { id: string; name: string; avatarUrl: string | null } | null
 }
@@ -28,8 +30,18 @@ function fmtExposure(v: number): string {
   return v < 1 ? `1/${Math.round(1 / v)}s` : `${v}s`
 }
 
-function fmtGPS(lat: number, lng: number): string {
-  return `${Math.abs(lat).toFixed(5)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lng).toFixed(5)}° ${lng >= 0 ? 'E' : 'W'}`
+/** For a mouse; on a touch screen you swipe. */
+function ArrowButton({ label, className, onClick, children }: { label: string; className: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className={`absolute ${className} top-1/2 -translate-y-1/2 hidden [@media(hover:hover)]:flex items-center justify-center w-11 h-11 rounded-full bg-black/60 text-white text-2xl hover:bg-black/80 transition-colors`}
+    >
+      {children}
+    </button>
+  )
 }
 
 export function MediaLightbox({
@@ -40,6 +52,7 @@ export function MediaLightbox({
   isAdmin,
   onSaveCaption,
   onDelete,
+  onAddToAlbum,
 }: {
   media: LightboxMedia[]
   initialIndex: number
@@ -48,6 +61,7 @@ export function MediaLightbox({
   isAdmin?: boolean
   onSaveCaption?: (assetId: string, caption: string | null) => Promise<void>
   onDelete?: (assetId: string) => Promise<void>
+  onAddToAlbum?: (assetId: string) => void
 }) {
   const [index, setIndex] = useState(initialIndex)
   const [showInfo, setShowInfo] = useState(false)
@@ -58,12 +72,51 @@ export function MediaLightbox({
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const total = media.length
-  const current = media[index]
-  const touchStartX = useRef<number | null>(null)
-  const touchStartY = useRef<number | null>(null)
+  // One can disappear while it's open
+  const current = media[Math.min(index, total - 1)]
+  const strip = useRef<HTMLDivElement>(null)
+  const dragStart = useRef<{ x: number; y: number } | null>(null)
 
-  const prev = useCallback(() => { setIndex((i) => (i - 1 + total) % total); setShowInfo(false); setEditingCaption(false); setConfirmDelete(false) }, [total])
-  const next = useCallback(() => { setIndex((i) => (i + 1) % total); setShowInfo(false); setEditingCaption(false); setConfirmDelete(false) }, [total])
+  const show = useCallback((i: number) => {
+    const el = strip.current
+    el?.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' })
+  }, [])
+  const prev = useCallback(() => show(Math.max(index - 1, 0)), [show, index])
+  const next = useCallback(() => show(Math.min(index + 1, total - 1)), [show, index, total])
+
+  // Open on the chosen photo, and stay on it when the phone is turned
+  const indexRef = useRef(index)
+  useLayoutEffect(() => {
+    const el = strip.current
+    if (!el) return
+    const observer = new ResizeObserver(() => { el.scrollLeft = indexRef.current * el.clientWidth })
+    observer.observe(el)
+    el.scrollLeft = indexRef.current * el.clientWidth
+    return () => observer.disconnect()
+  }, [])
+
+  const handleScroll = () => {
+    const el = strip.current
+    if (!el) return
+    const at = Math.min(Math.max(Math.round(el.scrollLeft / el.clientWidth), 0), total - 1)
+    if (at === indexRef.current) return
+    indexRef.current = at
+    setIndex(at)
+    setEditingCaption(false)
+    setConfirmDelete(false)
+  }
+
+  // Swipe down to close, unless zoomed in or two fingers are pinching
+  const handleTouchStart = (e: TouchEvent) => {
+    dragStart.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null
+  }
+  const handleTouchEnd = (e: TouchEvent) => {
+    const start = dragStart.current
+    dragStart.current = null
+    if (!start || (window.visualViewport?.scale ?? 1) > 1.05) return
+    const dy = e.changedTouches[0].clientY - start.y
+    if (dy > 90 && dy > Math.abs(e.changedTouches[0].clientX - start.x) * 1.5) onClose()
+  }
 
   const canEditCaption = !!(onSaveCaption && (isAdmin || currentUserId === current?.uploader?.id))
 
@@ -78,24 +131,9 @@ export function MediaLightbox({
     }
   }
 
-  const handleTouchStart = useCallback((e: React.TouchEvent) => {
-    touchStartX.current = e.touches[0].clientX
-    touchStartY.current = e.touches[0].clientY
-  }, [])
-
-  const handleTouchEnd = useCallback((e: React.TouchEvent) => {
-    if (touchStartX.current === null || touchStartY.current === null || total <= 1) return
-    const dx = e.changedTouches[0].clientX - touchStartX.current
-    const dy = e.changedTouches[0].clientY - touchStartY.current
-    touchStartX.current = null
-    touchStartY.current = null
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-      if (dx < 0) next(); else prev()
-    }
-  }, [total, prev, next])
-
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLTextAreaElement) return
       if (e.key === 'Escape') { if (showInfo) setShowInfo(false); else onClose() }
       else if (e.key === 'ArrowLeft') prev()
       else if (e.key === 'ArrowRight') next()
@@ -150,13 +188,14 @@ export function MediaLightbox({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-black/95"
-      onClick={() => { if (showInfo) setShowInfo(false) }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Photo"
+      className="fixed inset-0 z-50 flex flex-col bg-black pt-safe pb-safe"
     >
       {/* Top bar */}
       <div
-        className="flex items-center justify-between px-4 py-3 flex-shrink-0"
-        onClick={(e) => e.stopPropagation()}
+        className="flex items-center justify-between px-3 py-1 shrink-0"
       >
         <span className="text-white/50 text-sm tabular-nums">
           {total > 1 ? `${index + 1} / ${total}` : ''}
@@ -164,12 +203,12 @@ export function MediaLightbox({
         <div className="flex items-center gap-2">
           {isAdmin && onDelete && (
             confirmDelete ? (
-              <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center gap-1.5">
                 <span className="text-xs text-red-400">Delete photo?</span>
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(false)}
-                  className="text-xs px-2 py-1 rounded-lg bg-white/10 text-white/70 hover:bg-white/20 transition-colors"
+                  className="text-sm px-3 min-h-11 rounded-lg bg-white/10 text-white/70 hover:bg-white/20 transition-colors"
                 >
                   Cancel
                 </button>
@@ -177,7 +216,7 @@ export function MediaLightbox({
                   type="button"
                   onClick={handleDelete}
                   disabled={deleting}
-                  className="text-xs px-2 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white transition-colors disabled:opacity-50"
+                  className="text-sm px-3 min-h-11 rounded-lg bg-red-600 hover:bg-red-500 text-white transition-colors disabled:opacity-50"
                 >
                   {deleting ? 'Deleting…' : 'Delete'}
                 </button>
@@ -186,7 +225,7 @@ export function MediaLightbox({
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}
-                className="flex items-center justify-center w-9 h-9 rounded-full bg-white/10 text-white/70 hover:bg-red-600 hover:text-white transition-colors"
+                className="flex items-center justify-center w-11 h-11 rounded-full bg-white/10 text-white/70 hover:bg-red-600 hover:text-white transition-colors"
                 aria-label="Delete photo"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
@@ -195,10 +234,20 @@ export function MediaLightbox({
               </button>
             )
           )}
+          {onAddToAlbum && (
+            <button
+              type="button"
+              onClick={() => onAddToAlbum(current.id)}
+              className="flex items-center justify-center w-11 h-11 rounded-full bg-white/10 text-white/70 hover:bg-white/20 hover:text-white transition-colors"
+              aria-label="Add to album"
+            >
+              <PlusIcon />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowInfo((s) => !s)}
-            className={`flex items-center justify-center w-9 h-9 rounded-full transition-colors ${showInfo ? 'bg-indigo-600 text-white' : 'bg-white/10 text-white/70 hover:bg-white/20 hover:text-white'}`}
+            className={`flex items-center justify-center w-11 h-11 rounded-full transition-colors ${showInfo ? 'bg-indigo-600 text-white' : 'bg-white/10 text-white/70 hover:bg-white/20 hover:text-white'}`}
             aria-label="Photo info"
           >
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
@@ -209,7 +258,7 @@ export function MediaLightbox({
             type="button"
             onClick={handleDownload}
             disabled={downloading}
-            className="flex items-center justify-center w-9 h-9 rounded-full bg-white/10 text-white/70 hover:bg-white/20 hover:text-white transition-colors disabled:opacity-40"
+            className="flex items-center justify-center w-11 h-11 rounded-full bg-white/10 text-white/70 hover:bg-white/20 hover:text-white transition-colors disabled:opacity-40"
             aria-label="Download photo"
           >
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
@@ -219,7 +268,7 @@ export function MediaLightbox({
           <button
             type="button"
             onClick={onClose}
-            className="flex items-center justify-center w-9 h-9 rounded-full bg-white/10 text-white/70 hover:bg-white/20 hover:text-white transition-colors"
+            className="flex items-center justify-center w-11 h-11 rounded-full bg-white/10 text-white/70 hover:bg-white/20 hover:text-white transition-colors"
             aria-label="Close"
           >
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
@@ -229,55 +278,35 @@ export function MediaLightbox({
         </div>
       </div>
 
-      {/* Image area */}
-      <div
-        className="relative flex-1 flex items-center justify-center min-h-0"
-        onClick={(e) => { e.stopPropagation(); setShowInfo(false) }}
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-      >
-        {total > 1 && (
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); prev() }}
-            className="absolute left-3 sm:left-6 z-10 flex items-center justify-center w-10 h-10 rounded-full bg-black/60 text-white text-2xl hover:bg-black/80 transition-colors"
-            aria-label="Previous photo"
-          >
-            ‹
-          </button>
-        )}
-
-        <img
-          key={current.id}
-          src={current.url}
-          alt={current.filename}
-          className="max-h-full max-w-full object-contain rounded-lg shadow-2xl select-none"
-          draggable={false}
-        />
-
-        {total > 1 && (
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); next() }}
-            className="absolute right-3 sm:right-6 z-10 flex items-center justify-center w-10 h-10 rounded-full bg-black/60 text-white text-2xl hover:bg-black/80 transition-colors"
-            aria-label="Next photo"
-          >
-            ›
-          </button>
-        )}
+      <div className="relative flex-1 min-h-0" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
+        {/* A scrolling strip, so swiping between photos feels like the phone's own gallery */}
+        <div
+          ref={strip}
+          onScroll={handleScroll}
+          className="h-full flex overflow-x-auto snap-x snap-mandatory overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {media.map((photo, i) => (
+            <div key={photo.id} className="w-full h-full shrink-0 snap-center snap-always flex items-center justify-center">
+              {Math.abs(i - index) <= 1 && (
+                <img src={photo.url} alt={photo.caption ?? photo.filename} decoding="async" className="max-h-full max-w-full object-contain select-none" draggable={false} />
+              )}
+            </div>
+          ))}
+        </div>
+        {index > 0 && <ArrowButton label="Previous photo" className="left-3" onClick={prev}>‹</ArrowButton>}
+        {index < total - 1 && <ArrowButton label="Next photo" className="right-3" onClick={next}>›</ArrowButton>}
       </div>
 
       {/* Caption bar */}
       {(current.caption || canEditCaption) && !editingCaption && (
         <div
           className="flex-shrink-0 flex items-center gap-2 px-5 py-2 bg-black/60"
-          onClick={(e) => e.stopPropagation()}
         >
           {canEditCaption ? (
             <button
               type="button"
               onClick={() => { setCaptionDraft(current.caption ?? ''); setEditingCaption(true) }}
-              className="flex-1 text-left text-sm italic text-gray-200 hover:text-white transition-colors"
+              className="flex-1 min-h-11 text-left text-sm italic text-gray-200 hover:text-white transition-colors"
               aria-label="Edit caption"
             >
               {current.caption || <span className="text-gray-500 not-italic">No caption</span>}
@@ -289,7 +318,7 @@ export function MediaLightbox({
             <button
               type="button"
               onClick={() => { setCaptionDraft(current.caption ?? ''); setEditingCaption(true) }}
-              className="shrink-0 p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
+              className="shrink-0 h-11 w-11 flex items-center justify-center rounded-lg text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
               aria-label="Edit caption"
             >
               <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -302,7 +331,6 @@ export function MediaLightbox({
       {editingCaption && (
         <div
           className="flex-shrink-0 px-4 py-3 bg-gray-900/95 border-t border-white/10 flex flex-col gap-2"
-          onClick={(e) => e.stopPropagation()}
         >
           <textarea
             value={captionDraft}
@@ -318,7 +346,7 @@ export function MediaLightbox({
               <button
                 type="button"
                 onClick={() => setEditingCaption(false)}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
+                className="px-4 min-h-11 rounded-lg text-sm font-medium text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
               >
                 Cancel
               </button>
@@ -326,7 +354,7 @@ export function MediaLightbox({
                 type="button"
                 onClick={handleSaveCaption}
                 disabled={savingCaption}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white transition-colors disabled:opacity-50"
+                className="px-4 min-h-11 rounded-lg text-sm font-medium bg-indigo-600 hover:bg-indigo-500 text-white transition-colors disabled:opacity-50"
               >
                 {savingCaption ? 'Saving…' : 'Save'}
               </button>
@@ -339,7 +367,6 @@ export function MediaLightbox({
       {showInfo && (
         <div
           className="flex-shrink-0 bg-gray-900/95 border-t border-white/10 px-5 py-4 max-h-52 overflow-y-auto"
-          onClick={(e) => e.stopPropagation()}
         >
           <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-3 text-sm">
             <div>
@@ -406,14 +433,6 @@ export function MediaLightbox({
               <div>
                 <dt className="text-gray-500 text-xs uppercase tracking-wide mb-0.5">ISO</dt>
                 <dd className="text-white">ISO {(current.exifData?.ISO ?? current.exifData?.ISOSpeedRatings) as number}</dd>
-              </div>
-            )}
-            {current.exifData?.GPSLatitude !== undefined && current.exifData?.GPSLongitude !== undefined && (
-              <div className="col-span-2">
-                <dt className="text-gray-500 text-xs uppercase tracking-wide mb-0.5">Location</dt>
-                <dd className="text-white font-mono text-xs">
-                  {fmtGPS(current.exifData.GPSLatitude as number, current.exifData.GPSLongitude as number)}
-                </dd>
               </div>
             )}
             {!!current.exifData?.Software && (

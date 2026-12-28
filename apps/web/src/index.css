@@ -154,6 +154,11 @@ pre {
   outline-offset: 2px;
 }
 
+/* Dialog panels take focus themselves, so no ring around the whole panel */
+[role="dialog"]:focus-visible {
+  outline: none;
+}
+
 /* ============================================================
    Accent colours — applied when <html data-accent="...">
    Each block remaps --color-indigo-* to the chosen palette so

@@ -162,11 +162,12 @@ export function useRemoveMember(groupId: string) {
   })
 }
 
-export function useGroupInviteCode(groupId: string) {
+/** Fetched only once someone asks to see it. */
+export function useGroupInviteCode(groupId: string, enabled = false) {
   return useQuery({
     queryKey: ['groups', groupId, 'invite-code'],
     queryFn: () => apiFetch<GroupInviteResponse>(`/groups/${groupId}/invite-code`),
-    enabled: false, // fetched on demand via refetch()
+    enabled,
     retry: false,
   })
 }
@@ -481,6 +482,7 @@ export function useRemoveChannelSubscriber(groupId: string, channelId: string) {
 export type GroupMediaAsset = {
   id: string
   url: string
+  thumbUrl: string | null
   filename: string
   mimeType: string
   sizeBytes: number
@@ -501,7 +503,7 @@ export type MediaAlbum = {
   description: string | null
   createdById: string | null
   coverAssetId: string | null
-  coverAsset: { id: string; url: string } | null
+  coverAsset: { id: string; url: string; thumbUrl: string | null } | null
   photoCount: number
   createdAt: string
 }
@@ -625,15 +627,12 @@ export function useDeleteAlbum(groupId: string) {
   })
 }
 
-export function useAddToAlbum(groupId: string, albumId: string) {
+export function useAddToAlbum(groupId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (assetId: string) =>
+    mutationFn: ({ albumId, assetId }: { albumId: string; assetId: string }) =>
       apiFetch(`/groups/${groupId}/albums/${albumId}/assets`, { method: 'POST', body: JSON.stringify({ assetId }) }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['groups', groupId, 'albums', albumId, 'photos'] })
-      qc.invalidateQueries({ queryKey: ['groups', groupId, 'albums'] })
-    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['groups', groupId, 'albums'] }),
   })
 }
 

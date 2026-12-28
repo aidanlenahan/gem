@@ -40,3 +40,4 @@ export function ChevronLeftIcon(props: IconProps) { return <PathIcon {...props} 
 export function ChevronDownIcon(props: IconProps) { return <PathIcon {...props} d="M19 9l-7 7-7-7" /> }
 export function PlusIcon(props: IconProps) { return <PathIcon {...props} d="M12 5v14m-7-7h14" /> }
 export function DotsIcon(props: IconProps) { return <PathIcon {...props} d="M5 12h.01M12 12h.01M19 12h.01" /> }
+export function LeaveIcon(props: IconProps) { return <PathIcon {...props} d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4m7 14l5-5-5-5m5 5H9" /> }

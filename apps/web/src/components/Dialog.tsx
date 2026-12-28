@@ -12,6 +12,8 @@ interface DialogProps {
   /** A sheet slides up from the bottom, for menus on a phone. */
   variant?: 'center' | 'sheet'
   size?: keyof typeof WIDTHS
+  /** Off for forms, where a stray tap shouldn't lose what was typed */
+  backdropCloses?: boolean
   className?: string
   children: ReactNode
 }
@@ -19,7 +21,7 @@ interface DialogProps {
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]'
 
 /** Render it while open. Escape, the backdrop, and Tab all behave the way people expect. */
-export default function Dialog({ onClose, label, labelledBy, variant = 'center', size = 'sm', className = '', children }: DialogProps) {
+export default function Dialog({ onClose, label, labelledBy, variant = 'center', size = 'sm', backdropCloses = true, className = '', children }: DialogProps) {
   const panel = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
   useEffect(() => { close.current = onClose }, [onClose])
@@ -59,7 +61,7 @@ export default function Dialog({ onClose, label, labelledBy, variant = 'center',
   return (
     <ModalOverlay
       className={`fixed inset-0 z-50 flex justify-center bg-black/60 dialog-backdrop ${sheet ? 'items-end' : 'items-center p-4'}`}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
+      onClick={(e) => { if (backdropCloses && e.target === e.currentTarget) onClose() }}
     >
       <div
         ref={panel}
