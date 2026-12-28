@@ -243,7 +243,7 @@ export default function CreateEventPage() {
             id="isPrivate"
             checked={isPrivate}
             onChange={(e) => setIsPrivate(e.target.checked)}
-            className="w-4 h-4 rounded bg-gray-800 border-gray-700 text-indigo-600 focus:ring-indigo-500"
+            className="w-5 h-5 rounded bg-gray-800 border-gray-700 text-indigo-600 focus:ring-indigo-500"
           />
           <label htmlFor="isPrivate" className="text-sm text-gray-300">
             Private event (invite-only)
@@ -259,7 +259,7 @@ export default function CreateEventPage() {
                   key={tag.id}
                   type="button"
                   onClick={() => toggleTag(tag.id)}
-                  className={`px-3 py-1 rounded-full text-sm transition-colors ${
+                  className={`px-4 min-h-10 rounded-full text-sm transition-colors ${
                     selectedTagIds.includes(tag.id)
                       ? 'bg-indigo-600 text-white'
                       : 'bg-gray-800 text-gray-400 hover:bg-gray-700'

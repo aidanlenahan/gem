@@ -216,13 +216,13 @@ export default function GroupsPage() {
         <div className="flex gap-2">
           <button
             onClick={() => { setShowJoinModal(true); setJoinTab('code'); setJoinError(''); setJoinUrlError(''); setJoinSuccess(''); setJoinCode(''); setJoinUrl(''); setSearchParams({}, { replace: true }) }}
-            className="whitespace-nowrap bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 px-4 py-2 rounded-xl text-sm font-semibold transition-colors"
+            className="whitespace-nowrap bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 px-4 min-h-11 rounded-xl text-sm font-semibold transition-colors"
           >
             Join Group
           </button>
           <button
             onClick={() => setShowModal(true)}
-            className="whitespace-nowrap bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors"
+            className="whitespace-nowrap bg-indigo-600 hover:bg-indigo-500 text-white px-4 min-h-11 rounded-xl text-sm font-semibold transition-colors"
           >
             + New Group
           </button>
@@ -274,13 +274,13 @@ export default function GroupsPage() {
           <div className="flex gap-3">
             <button
               onClick={() => { setShowJoinModal(true); setJoinTab('code'); setJoinError(''); setJoinUrlError(''); setJoinSuccess(''); setJoinCode(''); setJoinUrl(''); setSearchParams({}, { replace: true }) }}
-              className="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 px-4 py-2 rounded-xl text-sm font-semibold transition-colors"
+              className="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 px-4 min-h-11 rounded-xl text-sm font-semibold transition-colors"
             >
               Join Group
             </button>
             <button
               onClick={() => setShowModal(true)}
-              className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm font-semibold"
+              className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 min-h-11 rounded-xl text-sm font-semibold"
             >
               Create Group
             </button>
@@ -443,7 +443,7 @@ export default function GroupsPage() {
             <button
               type="submit"
               disabled={createGroup.isPending}
-              className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm font-semibold disabled:opacity-50"
+              className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 min-h-11 rounded-xl text-sm font-semibold disabled:opacity-50"
             >
               {createGroup.isPending ? 'Creating...' : 'Create'}
             </button>
@@ -461,7 +461,7 @@ export default function GroupsPage() {
             <div className="flex justify-end">
               <button
                 onClick={() => { setShowJoinModal(false); setJoinSuccess('') }}
-                className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm font-semibold"
+                className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 min-h-11 rounded-xl text-sm font-semibold"
               >
                 Done
               </button>
@@ -570,7 +570,7 @@ export default function GroupsPage() {
                   (joinTab === 'code' && joinCode.replace(/-/g, '').trim().length !== 12) ||
                   (joinTab === 'url' && !joinUrl.trim())
                 }
-                className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm font-semibold disabled:opacity-50"
+                className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 min-h-11 rounded-xl text-sm font-semibold disabled:opacity-50"
               >
                 {joinGroup.isPending ? 'Sending...' : 'Request to Join'}
               </button>

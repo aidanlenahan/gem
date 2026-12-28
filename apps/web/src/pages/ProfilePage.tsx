@@ -4,6 +4,7 @@ import { useAuthStore } from '../stores/authStore'
 import { apiFetch, ApiError } from '../lib/api'
 import { useToast } from '../hooks/useToast'
 import Avatar from '../components/Avatar'
+import Switch from '../components/Switch'
 
 type UpdateMeResponse = {
   user?: {
@@ -216,7 +217,7 @@ export default function ProfilePage() {
                 type="button"
                 onClick={() => avatarInputRef.current?.click()}
                 disabled={uploadingAvatar}
-                className="px-3 py-2 text-sm bg-gray-800 hover:bg-gray-700 text-gray-200 rounded-lg transition-colors disabled:opacity-50"
+                className="px-4 min-h-11 text-sm bg-gray-800 hover:bg-gray-700 text-gray-200 rounded-lg transition-colors disabled:opacity-50"
               >
                 {uploadingAvatar ? 'Uploading...' : 'Upload Photo'}
               </button>
@@ -224,12 +225,12 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => setAvatarUrl('')}
-                  className="ml-2 px-3 py-2 text-sm bg-gray-800 hover:bg-gray-700 text-red-400 rounded-lg transition-colors"
+                  className="ml-2 px-4 min-h-11 text-sm bg-gray-800 hover:bg-gray-700 text-red-400 rounded-lg transition-colors"
                 >
                   Remove
                 </button>
               )}
-              <p className="text-xs text-gray-500 mt-1">JPG, PNG, or WebP · max 800×800 px · 2 MB</p>
+              <p className="text-xs text-gray-500 mt-1">JPG, PNG or WebP, up to 2 MB</p>
               <input
                 ref={avatarInputRef}
                 type="file"
@@ -309,18 +310,7 @@ export default function ProfilePage() {
               <p className="text-sm text-gray-300">Show email on profile</p>
               <p className="text-xs text-gray-500">Other group members can see your email on your public profile</p>
             </div>
-            <button aria-label="Toggle show email on profile"
-              type="button"
-              onClick={handleToggleShowEmail}
-              disabled={showEmailToggling}
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 disabled:opacity-50 ${
-                user?.showEmail ? 'bg-indigo-600' : 'bg-gray-700'
-              }`}
-              role="switch"
-              aria-checked={user?.showEmail}
-            >
-              <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${user?.showEmail ? 'translate-x-5' : 'translate-x-0'}`} />
-            </button>
+            <Switch label="Show email on profile" checked={!!user?.showEmail} disabled={showEmailToggling} onChange={() => void handleToggleShowEmail()} />
           </div>
         </div>
 

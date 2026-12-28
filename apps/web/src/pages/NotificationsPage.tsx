@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   useNotificationInbox,
@@ -51,22 +51,15 @@ export default function NotificationsPage() {
   const [search, setSearch] = useState('')
 
   const all = data?.notifications ?? []
-  const unread = useMemo(() => all.filter((n) => !n.readAt), [all])
+  const unread = all.filter((n) => !n.readAt)
   const base = tab === 'unread' ? unread : all
 
-  const filtered = useMemo(() => {
-    let result = base
-    if (activeType) result = result.filter((n) => n.type === activeType)
-    if (search.trim()) {
-      const q = search.trim().toLowerCase()
-      result = result.filter(
-        (n) => n.title.toLowerCase().includes(q) || n.body.toLowerCase().includes(q),
-      )
-    }
-    return result
-  }, [base, activeType, search])
+  const query = search.trim().toLowerCase()
+  const filtered = base.filter((n) =>
+    (!activeType || n.type === activeType) &&
+    (n.title.toLowerCase().includes(query) || n.body.toLowerCase().includes(query)))
 
-  const isFiltered = activeType !== null || search.trim() !== ''
+  const isFiltered = activeType !== null || query !== ''
 
   function clearFilters() {
     setActiveType(null)
@@ -85,11 +78,11 @@ export default function NotificationsPage() {
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <h1 className="text-2xl font-bold text-white">Notifications</h1>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center">
           <button
             onClick={() => navigate('/settings/notifications')}
             aria-label="Notification settings"
-            className="p-1.5 rounded-lg text-gray-400 hover:text-gray-100 hover:bg-gray-800 transition-colors"
+            className="h-11 w-11 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-100 hover:bg-gray-800 transition-colors"
           >
             <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
@@ -107,7 +100,7 @@ export default function NotificationsPage() {
             <button
               key={t}
               onClick={() => { setTab(t); clearFilters() }}
-              className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${
+              className={`px-4 min-h-10 rounded-md text-sm font-medium transition-colors ${
                 tab === t
                   ? 'bg-gray-700 text-white'
                   : 'text-gray-400 hover:text-gray-200'
@@ -124,7 +117,7 @@ export default function NotificationsPage() {
         {tab === 'unread' && unread.length > 0 && (
           <button
             onClick={() => markAllRead.mutate()}
-            className="text-sm text-indigo-400 hover:text-indigo-300 transition-colors"
+            className="min-h-11 px-2 text-sm text-indigo-400 hover:text-indigo-300 transition-colors"
           >
             Mark all read
           </button>
@@ -132,7 +125,7 @@ export default function NotificationsPage() {
         {tab === 'all' && all.length > 0 && (
           <button
             onClick={() => dismissAll.mutate()}
-            className="text-sm text-red-400 hover:text-red-300 transition-colors"
+            className="min-h-11 px-2 text-sm text-red-400 hover:text-red-300 transition-colors"
           >
             Delete all
           </button>
@@ -145,7 +138,7 @@ export default function NotificationsPage() {
           <div className="flex flex-wrap gap-1.5">
             <button
               onClick={() => setActiveType(null)}
-              className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+              className={`px-4 min-h-10 rounded-full text-sm font-medium transition-colors ${
                 activeType === null
                   ? 'bg-indigo-600 text-white'
                   : 'bg-gray-800 text-gray-400 hover:bg-gray-700 hover:text-gray-200'
@@ -157,7 +150,7 @@ export default function NotificationsPage() {
               <button
                 key={t}
                 onClick={() => setActiveType(activeType === t ? null : t)}
-                className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                className={`px-4 min-h-10 rounded-full text-sm font-medium transition-colors ${
                   activeType === t
                     ? 'bg-indigo-600 text-white'
                     : 'bg-gray-800 text-gray-400 hover:bg-gray-700 hover:text-gray-200'
@@ -177,10 +170,10 @@ export default function NotificationsPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by title, content, or person…"
-              className="w-full pl-8 pr-8 py-1.5 rounded-lg bg-gray-800 border border-gray-700 text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full min-h-11 pl-8 pr-11 rounded-lg bg-gray-800 border border-gray-700 text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
             {search && (
-              <button aria-label="Clear search" onClick={() => setSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300">
+              <button aria-label="Clear search" onClick={() => setSearch('')} className="absolute right-0 top-0 h-11 w-11 flex items-center justify-center text-gray-500 hover:text-gray-300">
                 <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                 </svg>
@@ -191,7 +184,7 @@ export default function NotificationsPage() {
           {isFiltered && (
             <div className="flex items-center justify-between text-xs text-gray-500">
               <span>{filtered.length} of {base.length}</span>
-              <button onClick={clearFilters} className="text-indigo-400 hover:text-indigo-300 transition-colors">
+              <button onClick={clearFilters} className="min-h-11 text-indigo-400 hover:text-indigo-300 transition-colors">
                 Clear filters
               </button>
             </div>
@@ -220,7 +213,7 @@ export default function NotificationsPage() {
         ) : filtered.length === 0 ? (
           <div className="px-4 py-12 text-center">
             <p className="text-sm text-gray-500">No notifications match your filters</p>
-            <button onClick={clearFilters} className="mt-2 text-xs text-indigo-400 hover:text-indigo-300 transition-colors">
+            <button onClick={clearFilters} className="min-h-11 px-3 text-sm text-indigo-400 hover:text-indigo-300 transition-colors">
               Clear filters
             </button>
           </div>
@@ -249,7 +242,7 @@ export default function NotificationsPage() {
                   <button
                     onClick={() => dismiss.mutate(n.id)}
                     aria-label="Delete notification"
-                    className="shrink-0 p-1 text-gray-600 hover:text-gray-300 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity"
+                    className="shrink-0 h-11 w-11 -my-2 -mr-3 flex items-center justify-center text-gray-500 hover:text-gray-300 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity"
                   >
                     <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />

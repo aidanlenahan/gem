@@ -127,7 +127,7 @@ function Group({ groupId }: { groupId: string }) {
           {group.description && <p className="text-gray-400 mt-1">{group.description}</p>}
           <button
             onClick={() => setActiveTab('members')}
-            className="text-gray-500 text-sm min-h-9 hover:text-gray-300 transition-colors"
+            className="text-gray-500 text-sm min-h-11 hover:text-gray-300 transition-colors"
           >
             {memberCount} {memberCount === 1 ? 'member' : 'members'}
           </button>
