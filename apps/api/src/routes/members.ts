@@ -88,6 +88,7 @@ app.post("/groups/:groupId/members", async (request, reply) => {
     },
   });
 
+  await cache.del(`cache:groups:${invitedUser.id}`, `cache:group:${params.groupId}`);
   return reply.status(201).send({ membership: newMembership });
 });
 

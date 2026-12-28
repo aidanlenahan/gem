@@ -45,6 +45,9 @@
   "overrides": {
     "ws": "^8.23.2",
     "effect": "^3.22.6",
-    "mysql2": "^3.24.7"
+    "mysql2": "^3.24.7",
+    "workbox-build": {
+      "glob": "^13.0.8"
+    }
   }
 }
