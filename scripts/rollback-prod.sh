@@ -21,12 +21,20 @@ API="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/pages/projects
 log() { echo "==> $*"; }
 cf() { curl -sS --fail-with-body -H "Authorization: Bearer $(cat "$TOKEN_FILE")" "$@"; }
 
+# Saved API builds, newest first. By the date in the name, not the folder's time,
+# which cp -a copies from the build. Builds that were rolled back (failed-*) are left out.
+releases() {
+  find apps/api/releases -mindepth 1 -maxdepth 1 -name '2*' 2>/dev/null | sort -r || true
+}
+
 list() {
   echo "Web (Cloudflare Pages, production):"
   cf "$API/deployments?env=production&per_page=5" |
     jq -r '.result[] | "  \(.id[0:8])  \(.created_on[0:16])  \(.deployment_trigger.metadata.commit_hash[0:7] // "-")  \(.deployment_trigger.metadata.commit_message // "")"'
   echo "API (apps/api/releases, newest first):"
-  ls -1t apps/api/releases 2>/dev/null | sed 's/^/  /' || echo "  none yet"
+  local saved
+  saved="$(releases)"
+  if [[ -n "$saved" ]]; then sed 's|.*/|  |' <<< "$saved"; else echo "  none yet"; fi
   echo "  live: $(cat apps/api/dist-prod/.release 2>/dev/null || echo unknown)"
 }
 
@@ -40,12 +48,12 @@ rollback_web() {
 
 rollback_api() {
   local rel
-  rel="$(ls -1dt apps/api/releases/*/ 2>/dev/null | head -1)"
+  rel="$(releases | head -n 1)"
   [[ -n "$rel" ]] || { echo "No saved API release in apps/api/releases." >&2; exit 1; }
   log "Restoring API build from $rel"
   local failed="apps/api/releases/failed-$(date +%Y%m%d-%H%M%S)-$(cat apps/api/dist-prod/.release 2>/dev/null || echo unknown)"
   mv apps/api/dist-prod "$failed"
-  mv "${rel%/}" apps/api/dist-prod
+  mv "$rel" apps/api/dist-prod
   sudo systemctl restart gem-api
   for _ in $(seq 1 30); do
     curl -sf http://127.0.0.1:4000/health >/dev/null && { log "API healthy on $(cat apps/api/dist-prod/.release 2>/dev/null)"; return; }

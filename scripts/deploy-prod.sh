@@ -80,7 +80,10 @@ preflight_checks
 if [[ -f apps/api/dist-prod/server.js ]]; then
   _rel="apps/api/releases/$(date +%Y%m%d-%H%M%S)-$(cat apps/api/dist-prod/.release 2>/dev/null || echo unknown)"
   mkdir -p apps/api/releases && cp -a apps/api/dist-prod "$_rel"
-  ls -1dt apps/api/releases/*/ | tail -n +6 | xargs -r rm -rf   # keep the last 5
+  # Keep the last 5. Sort by the date in the name: cp -a copies the folder's time,
+  # which stays the same between builds.
+  find apps/api/releases -mindepth 1 -maxdepth 1 -name '2*' | sort -r | tail -n +6 | xargs -r rm -rf
+  find apps/api/releases -mindepth 1 -maxdepth 1 -name 'failed-*' | sort -r | tail -n +3 | xargs -r rm -rf
   log "Saved previous API build to $_rel"
 fi
 log "Building API (dist-prod)"
