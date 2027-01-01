@@ -131,6 +131,12 @@ export async function saveAvatar(buf: Buffer): Promise<string> {
   return store("avatars", `${randomUUID()}.webp`, avatar);
 }
 
+/** True for files made by saveAvatar; older profile photos were stored exactly as uploaded. */
+export async function isCleanAvatar(buf: Buffer): Promise<boolean> {
+  const info = await encode(() => sharp(buf, { limitInputPixels: MAX_PIXELS }).metadata());
+  return info.format === "webp" && info.width === AVATAR_EDGE && info.height === AVATAR_EDGE && !info.exif && !info.xmp;
+}
+
 // Shown in the photo viewer. Location and owner names are left out on purpose.
 const CAMERA_TAGS = [
   "DateTimeOriginal", "CreateDate", "Make", "Model", "LensModel",
