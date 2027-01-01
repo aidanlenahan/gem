@@ -317,11 +317,12 @@ describe("events", () => {
 
   it("tell people about every edit and about cancelling", async () => {
     const eventId = await newEvent("Trip");
-    await member.call("POST", `/events/${eventId}/rsvps`, { status: "yes" });
+    // Not member: they may have used up their 3 RSVPs a minute in the tests above
+    expect((await other.call("POST", `/events/${eventId}/rsvps`, { status: "yes" })).status).toBe(201);
     await owner.call("PATCH", `/events/${eventId}`, { location: "Pier 1" });
     await owner.call("PATCH", `/events/${eventId}`, { dateTime: inDays(5) });
     await owner.call("DELETE", `/events/${eventId}`);
-    const rows = await waitFor(() => inbox(member), (n) => n.some((x) => x.title === "Event cancelled: Trip"));
+    const rows = await waitFor(() => inbox(other), (n) => n.some((x) => x.title === "Event cancelled: Trip"));
     const about = rows.filter((n) => n.title.endsWith(": Trip")).map((n) => n.title + " / " + n.body);
     expect(about).toContain("Event cancelled: Trip / owner deleted this event.");
   });
