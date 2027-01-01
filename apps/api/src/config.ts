@@ -1,6 +1,7 @@
 import "dotenv/config";
 import * as Sentry from "@sentry/node";
 import ms from "ms";
+import { scrubErrorEvent } from "./lib/errorEvents.js";
 import { configureWebPushFromEnv } from "./lib/notifications.js";
 
 // Everything read from the environment at startup. A bad value stops the process here.
@@ -78,18 +79,7 @@ if (sentryEnabled) {
     environment: process.env.APP_ENV || process.env.NODE_ENV || "development",
     release: process.env.SENTRY_RELEASE,
     tracesSampleRate: Number(process.env.SENTRY_TRACES_SAMPLE_RATE || 0),
-    beforeSend(event) {
-      if (event.request?.data) {
-        delete event.request.data;
-      }
-      if (event.request?.cookies) {
-        delete event.request.cookies;
-      }
-      if (event.request?.headers?.authorization) {
-        event.request.headers.authorization = "[REDACTED]";
-      }
-      return event;
-    },
+    beforeSend: scrubErrorEvent,
   });
 }
 
