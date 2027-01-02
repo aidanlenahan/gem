@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import Dialog, { DialogButton } from '../components/Dialog'
-import { apiFetch } from '../lib/api'
+import { apiFetch, getApiErrorMessage } from '../lib/api'
 
 function BetaCodeInfoModal({ onClose }: { onClose: () => void }) {
   return (
@@ -106,7 +106,7 @@ export default function RegisterPage() {
       })
       navigate(`/verify-email?userId=${data.userId}`)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Registration failed')
+      setError(getApiErrorMessage(err, 'Registration failed'))
     } finally {
       setLoading(false)
     }

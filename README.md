@@ -41,14 +41,15 @@ Group-level topic channels for async conversation — create as many as you need
 
 Upload photos to any event. Photos are stored on the server with configurable per-group storage quotas.
 
-- Full-screen lightbox — swipe or arrow-key navigation, download, and verbose EXIF info panel (camera, lens, focal length, aperture, shutter, ISO, GPS coordinates, dimensions)
+- Full-screen lightbox — swipe or arrow-key navigation, download, and a photo info panel (camera, lens, focal length, aperture, shutter, ISO, dimensions)
+- Location data is never kept — photos are re-encoded on upload, which drops GPS coordinates and other metadata
 - Group Photos tab — browse every photo uploaded across all events in a grid, sorted newest-first
 - Storage management — group admins can view usage, delete photos, toggle upload permissions, and adjust the storage cap up to 1 GB
 
 ### Notifications
 
 - **Push notifications** for PWA installs — get alerted to new events, RSVPs, and messages even when the app is closed
-- **Email notifications** via SMTP for the same events
+- **Email notifications** for the same events
 - **Per-type preferences** — toggle push and email independently for each notification type
 - **Notification inbox** — filter by type, search, and batch mark-as-read
 
@@ -85,3 +86,33 @@ Registration and group creation can be gated behind single-use beta codes, manag
 | Hosting | Cloudflare Pages (web), self-hosted API behind a Cloudflare Tunnel |
 
 Why things are the way they are: [docs/decisions](docs/decisions/).
+
+---
+
+## Development
+
+You need Node.js 22 and Docker.
+
+```sh
+git clone https://github.com/aidanlenahan/gem.git && cd gem
+npm ci
+cp apps/api/.env.example apps/api/.env
+cp apps/web/.env.example apps/web/.env
+POSTGRES_PASSWORD=gem docker compose -f infra/docker-compose.yml up -d postgres redis
+(cd apps/api && npx prisma generate && npx prisma migrate dev)
+npm run dev
+```
+
+The web app runs at <http://localhost:5173> and the API at <http://localhost:3000>. Set `AUTH_SECRET` in
+`apps/api/.env` to a random string of at least 32 characters. Email and push stay off until you fill in their settings.
+
+| Command | What it does |
+|---|---|
+| `npm run typecheck` | Type-check the API and the web app |
+| `npm run lint` | Lint the web app |
+| `npm test` | Unit tests |
+| `bash scripts/test-integration-local.sh` | API integration tests against a throwaway database |
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md)

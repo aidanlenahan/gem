@@ -17,9 +17,9 @@
     "lint": "npm run -ws --if-present lint",
     "typecheck": "npm run -ws --if-present typecheck",
     "test": "npm run test --workspaces --if-present",
-    "db:migrate": "npm run prisma migrate dev --workspace=apps/api",
+    "db:migrate": "npm exec --workspace=apps/api -- prisma migrate dev",
     "db:seed": "npm run db:seed --workspace=apps/api",
-    "db:studio": "npm run prisma studio --workspace=apps/api",
+    "db:studio": "npm exec --workspace=apps/api -- prisma studio",
     "audit:security": "npm audit --audit-level=high --workspace=apps/api && npm audit --audit-level=high --workspace=apps/web",
     "deploy:dev": "bash scripts/deploy-dev.sh",
     "deploy:prod": "bash scripts/deploy-prod.sh"
@@ -34,7 +34,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "bugs": {
     "url": "https://github.com/aidanlenahan/gem/issues"
   },

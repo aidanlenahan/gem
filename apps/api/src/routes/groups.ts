@@ -43,7 +43,7 @@ app.get("/groups", async (request, reply) => {
     include: {
       group: {
         include: {
-          _count: { select: { memberships: true } },
+          _count: { select: { memberships: { where: { status: "active" } } } },
         },
       },
     },
