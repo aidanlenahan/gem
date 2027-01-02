@@ -1,5 +1,5 @@
 # GEM — Active Todo
-Last updated: 2026-05-27
+Last updated: 2027-01-02
 
 Pending work only. Completed items live in tasks.txt.
 
@@ -9,7 +9,7 @@ Pending work only. Completed items live in tasks.txt.
 - [x] when changing password, enforce password complexity requirements on frontend and backend
 - [x] membership is not in pending state error--when approved pending user to join group, still says pending--no immediate change
 - [x] pending join requests section on groupspage.tsx when there are pending join requests--can revoke request
-- inaccurate member count
+- [x] inaccurate member count — the groups list counted pending join requests as members
 - figure out COORS issue:
 - session management
 - 2FA
@@ -33,7 +33,7 @@ Pending work only. Completed items live in tasks.txt.
 
 - [ ] keyboard overlap on mobile (tag edit, group manage modals — extends Modal.tsx viewport fix already done for group creation/join)
 - [ ] mobile channel view — when keyboard opens, shrink header and slide it toward top border so message input stays visible
-- [ ] no way to pin or delete messages on mobile — add long-press action sheet (pin, delete, react, reply) matching desktop hover bar
+- [x] no way to pin or delete messages on mobile — press and hold opens MessageMenu.tsx (react, reply, copy, edit, pin, delete)
 - [ ] desktop channel page — inconsistent div/window sizing causes layout overflow in some page combinations; audit page wrappers
 - [ ] Photos tab label clipped on mobile (390px) — 4-tab layout overflows; shorten to "Media" or use icon
 
@@ -41,13 +41,13 @@ Pending work only. Completed items live in tasks.txt.
 
 ## Features
 
-- [ ] reply function on swipe-right gesture for mobile channel messages
+- [x] reply function on swipe-right gesture for mobile channel messages (useMessageGestures.ts)
 - [ ] confirm message pin functionality end-to-end (edge cases: unpin, scroll-to-pinned, multi-pin ordering)
-- [ ] post demo page — accessible without an account; link from login page; note directing feedback to help@gem.alenahan.net
+- [x] post demo page — accessible without an account; link from login page; note directing feedback to help@gem.alenahan.net
 - [ ] PWA install guide for iOS and Android — autodetect platform, prompt if not installed (partial)
 - [ ] text sizing / accessibility settings per user
 - [ ] recurring events (RRULE support; needs recurrenceRule on Event + RRULE UI)
-- [ ] intuitive usage hints — e.g., tooltip or empty-state note that swipe-right on mobile opens chat actions
+- [ ] intuitive usage hints — e.g., tooltip or empty-state note that on mobile swipe-right replies and press-and-hold opens chat actions
 
 ================
 

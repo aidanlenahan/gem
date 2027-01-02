@@ -6,7 +6,7 @@
 - Realtime: Socket.IO for chat and live event updates
 - Database: PostgreSQL (primary relational store)
 - Cache/queues: Redis (presence, rate limits, background jobs)
-- File storage: S3-compatible object storage for event media (AWS SDK v3: `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`)
+- File storage: local disk on the API server, served from `/uploads/*` ([why](docs/decisions/002-media-on-local-disk.md)). `@aws-sdk/client-s3` remains only for files from the old setup.
 
 ## Frontend
 - React 19 + TypeScript
@@ -28,8 +28,8 @@
 - Socket.IO namespaces/rooms for event chat + tag channels
 - BullMQ (Redis-backed) for async jobs (email sends, notification fanout)
 - ioredis as the Redis client
-- `exifr` for EXIF metadata extraction from uploaded images
-- `image-size` for server-side image dimension detection
+- `exifr` for reading camera info from uploaded images (never GPS)
+- `sharp` for resizing and re-encoding uploads, which strips their metadata
 
 ## Data and Persistence
 - PostgreSQL + Prisma ORM (using `@prisma/adapter-pg` driver adapter with `pg`)
@@ -73,14 +73,14 @@
 ## Testing
 - Unit: Vitest
 - Component: `@testing-library/react` + `@testing-library/user-event` (happy-dom / jsdom)
-- API integration: Supertest + testcontainers (Postgres)
+- API integration: Vitest against a running API with a throwaway Postgres + Redis (`scripts/test-integration-local.sh`)
 - E2E: Playwright
 - Contract validation: Zod schemas shared between client/server
 
 ## Security Baseline
 - Input validation on all writes
 - Rate limiting (auth, messaging, notification endpoints)
-- Signed upload URLs for media
+- Uploads checked by file signature and re-encoded, which drops metadata
 - Encryption in transit + at rest via provider defaults
 - Secrets in environment variables only (`.env` not committed)
 - Vulnerable transitive deps pinned via root `package.json` `overrides` (`ws`, `effect`)

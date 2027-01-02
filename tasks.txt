@@ -22,9 +22,8 @@ Audience: developers + 1–2 invited external users (friends/family) who get a b
 [ ] Mobile keyboard UX in channel view — shrink header and slide toward top border when
     keyboard opens so the message input stays visible
 
-[ ] Mobile long-press message menu — no way to pin or delete messages on mobile without
-    a swipe; add long-press action sheet (pin, delete, react, reply) matching the desktop
-    hover bar actions
+[x] Mobile long-press message menu — press and hold opens react, reply, copy, edit, pin and
+    delete. Files: pages/channel/MessageMenu.tsx, hooks/useMessageGestures.ts
 
 [ ] Keyboard shortcut help modal — ? key opens an overlay listing shortcuts (lightbox nav,
     Escape, submit, etc.)
@@ -112,16 +111,14 @@ Audience: developers + 1–2 invited external users (friends/family) who get a b
 [ ] Accessibility audit — run axe-core against all public pages and the main app shell;
     fix any critical/serious violations before v1.0 tag
 
-[ ] PWA update prompt — when a new service worker is waiting, show a banner asking the
-    user to refresh; currently the update is silent and may confuse new users
+[x] PWA update prompt — when a new service worker is waiting, show a banner asking the
+    user to refresh. Files: components/UpdatePrompt.tsx, lib/serviceWorker.ts
 
-[ ] Session expired toast — when JWT refresh fails and the user is logged out, show a
-    "Session expired — please log in again" toast before redirecting to /login; currently
-    silent (api.ts catches 401 and calls logout() with no user feedback)
+[x] Session expired notice — when the session can't be renewed, a "Your session has expired"
+    banner asks the user to log in again. Files: lib/api.ts, components/Layout.tsx
 
-[ ] Rate-limit feedback on auth routes — API returns RATE_LIMITED on login/register/OTP
-    but the frontend catches it as a generic error; detect the code and show "Too many
-    attempts — please wait X seconds" with the retryAfterSeconds from the error body
+[x] Rate-limit feedback on auth routes — login, codes and register show how long to wait
+    (getApiErrorMessage). Files: lib/api.ts, pages/LoginPage.tsx, pages/RegisterPage.tsx
 
 [ ] /u/:username 404 and blocked-user handling — visiting a deleted or blocked user's
     profile likely shows a blank page or unhandled error; add explicit 404/blocked states
@@ -129,7 +126,7 @@ Audience: developers + 1–2 invited external users (friends/family) who get a b
 [ ] Image loading skeleton in gallery/lightbox — photos show as blank during network load;
     add a pulsing placeholder that matches the image aspect ratio
 
-[ ] Thread replies — parentMessageId FK already exists on the Message schema; surface reply
+[ ] Thread replies — replyToId FK already exists on the Message schema; surface reply
     threads in the UI (reply count indicator, expandable thread view); most-missing chat feature
 
 [x] Legal / privacy basics — Privacy Policy at /privacy and Terms of Service at /terms;
@@ -147,7 +144,7 @@ Audience: developers + 1–2 invited external users (friends/family) who get a b
 
 [ ] waitlist to make account (public landing page signup form)
 
-[ ] demo mode — not logged in, temporary session for first-time visitors
+[x] demo mode — not logged in, temporary session for first-time visitors
 
 [ ] add 'social' functionality — friends via invite link, global username search,
     mutual groups
@@ -215,7 +212,7 @@ Ideas not yet scheduled for a release. No priority order.
 [ ] Notification list pagination — GET /notifications currently returns all; add cursor
     pagination (limit 30 + before=); avoids loading hundreds of old notifications on open
 
-[ ] Compress API JSON responses — enable fastify-compress (gzip/brotli); measurable win
+[x] Compress API JSON responses — enable fastify-compress (gzip/brotli); measurable win
     for large payloads like member lists and audit log exports
 
 [ ] Image lazy loading with IntersectionObserver — group gallery and event photo grid should
@@ -229,8 +226,8 @@ Ideas not yet scheduled for a release. No priority order.
 [ ] CSP violation report endpoint — add report-uri to Content-Security-Policy header;
     POST /internal/csp-report logs violations to the error reporter; free signal on XSS
 
-[ ] EXIF GPS scrubbing before store — strip GPS coordinates from uploaded images before
-    writing to S3 using sharp or piexifjs; privacy win especially for casual uploads
+[x] EXIF GPS scrubbing before store — photos are re-encoded with sharp, which drops all
+    metadata; camera info is read without GPS. Files: apps/api/src/lib/upload.ts
 
 [ ] Signed S3 URLs with short TTL — media presigned GET URLs should expire in minutes,
     not hours; prevents URL sharing bypassing group membership
